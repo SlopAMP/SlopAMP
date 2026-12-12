@@ -141,7 +141,7 @@ const done = () => { console.log(fails.length ? `\n${fails.length} FAILED` : '\n
   // fullscreen (a Space of its own) and back to where the video window was, without that becoming a layout change.
   // On macOS the window is moved by the system on the way out, before leave-full-screen (windows.js fsChange).
   b = await bounds();
-  const placeOf = () => main(() => { const wm = global.__slopamp.wm, r = wm.rect('video'); return { window: wm.wins.get('video').getBounds(), model: { x: r.x, y: r.y, width: r.w, height: r.h }, preset: wm.layout.preset }; });
+  const placeOf = () => main(() => { const wm = global.__slopamp.wm, r = wm.rect('video'); return { window: wm.wins.get('video').getBounds(), model: { x: r.x, y: r.y, width: r.w, height: r.h }, preset: wm.layout.preset, others: Object.fromEntries(['main', 'eq', 'playlist'].map(id => [id, wm.rect(id)])) }; });
   const placeBefore = await placeOf();
   // a timeline of the video window's events (ms since the request), printed only if a check below fails
   await main(({ app }) => {
@@ -149,7 +149,7 @@ const done = () => { console.log(fails.length ? `\n${fails.length} FAILED` : '\n
     global.__fsStart = () => { t0 = Date.now(); log.length = 0; };
     const note = (what) => { if (log.length < 100) log.push(`${Date.now() - t0}ms ${what}`); };
     for (const e of ['enter-full-screen', 'leave-full-screen', 'show', 'hide', 'focus', 'blur']) v.on(e, () => note(e));
-    for (const e of ['move', 'resize']) v.on(e, () => { const r = v.getBounds(); note(`${e} ${r.x},${r.y} ${r.width}x${r.height}`); });
+    for (const [id, w] of global.__slopamp.wm.wins) if (!w.isDestroyed()) for (const e of ['move', 'resize']) w.on(e, () => { const r = w.getBounds(); note(`${id === 'video' ? '' : id + ' '}${e} ${r.x},${r.y} ${r.width}x${r.height}`); });
     for (const e of ['did-become-active', 'did-resign-active']) app.on(e, () => note(e));
   });
   await main(() => { global.__fsStart(); global.__slopamp.wm.setFullscreen(true); });

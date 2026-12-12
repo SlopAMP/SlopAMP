@@ -243,7 +243,12 @@ class WindowManager {
       if (this.layout.onTop) win.setAlwaysOnTop(true);
       if (id === 'video') {
         win.on('enter-full-screen', () => { this.fsMoving = false; this.toRenderer('fullscreen', true); });
-        win.on('leave-full-screen', () => { this.toRenderer('fullscreen', false); setTimeout(() => { this.fsMoving = false; this.apply('video'); }, 50); });
+        win.on('leave-full-screen', () => {
+          this.toRenderer('fullscreen', false);
+          if (!this.mac) { setTimeout(() => this.apply('video'), 50); return; }
+          // macOS: every window back where the model has it, and once more after its last moves of its own
+          setTimeout(() => { this.applyAll(); setTimeout(() => { this.applyAll(); this.fsMoving = false; }, 250); }, 50);
+        });
       }
     }
   }
@@ -269,7 +274,7 @@ class WindowManager {
     win.on('will-resize', () => { userResize = true; });       // only for real user resizes (Windows/macOS)
     const onChange = () => {
       if (busy || this.drag || win.isDestroyed() || win.isFullScreen() || win.isMinimized() || !win.isVisible()) return;
-      if (id === 'video' && this.fsMoving) return;      // macOS moving it into or out of fullscreen, not the user
+      if (this.fsMoving) return;      // macOS moving windows for the video window's fullscreen, not the user (fsChange)
       const nb = win.getBounds(), a = this.applied[id];
       if (a && Math.abs(nb.x - a.x) <= 1 && Math.abs(nb.y - a.y) <= 1 && Math.abs(nb.width - a.w) <= 1 && Math.abs(nb.height - a.h) <= 1) return;
       busy = true;
@@ -840,10 +845,11 @@ class WindowManager {
     if (next) v.focus();
     return next;
   }
-  // macOS reports the window as not fullscreen while it's still moving it out (and moves it on its own, to a frame of
-  // its choosing, before leave-full-screen). watch() would take that for the user's move and save it as the video
-  // window's place, so on macOS it's ignored from the request until apply() has put the window back (leave-full-screen)
-  // or it's fullscreen (enter-full-screen). If macOS never answers, the window is watched again after 10 s.
+  // macOS reports the window as not fullscreen while it's still moving it out, and moves it (and can move the other
+  // windows as it switches Spaces) on its own before leave-full-screen. watch() would take that for the user's moves:
+  // save them as the windows' places and call the layout "custom". So on macOS every window's moves are ignored from
+  // the request until it's fullscreen (enter-full-screen), or until every window has been put back where the model
+  // has it after leave-full-screen. If macOS never answers, the windows are watched again after 10 s.
   fsChange(v, on) {
     if (this.mac && on !== v.isFullScreen()) {
       this.fsMoving = true;
