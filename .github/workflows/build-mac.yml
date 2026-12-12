@@ -111,14 +111,6 @@ jobs:
           done
           hdiutil detach -force "$MNT"
 
-      - name: tests/mac.js (plain Node and the real-Mac app checks)
-        timeout-minutes: 15
-        run: |
-          npm install --prefix "$RUNNER_TEMP/testdeps" --no-save --no-audit --no-fund playwright@1.65.1
-          export NODE_PATH="$RUNNER_TEMP/testdeps/node_modules"
-          export SLOPAMP_ELECTRON="$PWD/vendor/mac-tools/electron-darwin-$ARCH/Electron.app/Contents/MacOS/Electron"
-          node tests/mac.js
-
       - name: SHA256 lines
         run: |
           set -euo pipefail
@@ -153,6 +145,15 @@ jobs:
           path: dist/SHA256-mac-${{ matrix.arch }}.txt
           retention-days: 14
 
+      # After the uploads: a failing app check still leaves the checked .dmg to try by hand
+      - name: tests/mac.js (plain Node and the real-Mac app checks)
+        timeout-minutes: 15
+        run: |
+          npm install --prefix "$RUNNER_TEMP/testdeps" --no-save --no-audit --no-fund playwright@1.65.1
+          export NODE_PATH="$RUNNER_TEMP/testdeps/node_modules"
+          export SLOPAMP_ELECTRON="$PWD/vendor/mac-tools/electron-darwin-$ARCH/Electron.app/Contents/MacOS/Electron"
+          node tests/mac.js
+
       - name: Logs of a failed build
         if: failure()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9   # v7.0.2
@@ -165,6 +166,7 @@ jobs:
   sources:
     name: Sources tar is the same on both
     needs: build
+    if: ${{ !cancelled() }}      # also when tests/mac.js failed on one arch (its SHA256 lines were uploaded before)
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
@@ -175,6 +177,7 @@ jobs:
       - name: Compare
         run: |
           cat SHA256-mac-*.txt
+          if [ "$(ls SHA256-mac-*.txt | wc -l)" != 2 ]; then echo "::warning::only $(ls SHA256-mac-*.txt | tr '\n' ' ')got this far: nothing to compare"; exit 0; fi
           n="$(grep -h -- '-mac-sources.tar' SHA256-mac-*.txt | sort -u | wc -l)"
           if [ "$n" = 1 ]; then echo "the arm64 and x64 builds made the same sources tar"
           else echo "::warning::the arm64 and x64 builds made different sources tars (the git archive or Python on the two images differ?): attach the arm64 one"; fi
