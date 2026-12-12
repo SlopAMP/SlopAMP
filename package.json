@@ -1,8 +1,8 @@
 {
   "name": "slopamp",
   "productName": "SlopAMP",
-  "version": "3.2.2",
-  "description": "SlopAMP - a free retro-styled media player for Windows and Linux: local files, YouTube links, downloads, EQ and a MilkDrop-style visualizer.",
+  "version": "4.0.0",
+  "description": "SlopAMP - a free retro-styled media player for Windows, Linux and macOS: local files, YouTube links, downloads, EQ and a MilkDrop-style visualizer.",
   "main": "src/main.js",
   "desktopName": "com.slopamp.SlopAMP.desktop",
   "author": "SlopAMP (@HeyoPatriot)",

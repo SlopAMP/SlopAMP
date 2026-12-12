@@ -1,5 +1,18 @@
 # Changelog
 
+## 4.0.0 — not released yet
+
+The first macOS version of SlopAMP, for Apple silicon and Intel Macs (macOS 13 or later), with the same player and features as on Windows and Linux. Mac port by @lalomorales22. Also 15 new built-in Holiday & Seasonal skins on every platform.
+
+- **Two downloads for the Mac.** `SlopAMP-4.0.0-mac-arm64.dmg` (Apple silicon) and `SlopAMP-4.0.0-mac-x64.dmg` (Intel): drag SlopAMP to Applications. The app is signed ad hoc, not by Apple, so a downloaded copy has to be allowed once in System Settings → Privacy & Security → Open Anyway (the .dmg's README says how). `SlopAMP-4.0.0-mac-sources.tar` has the source of the bundled FFmpeg and of every library in it.
+- **Where things are.** Playlists, settings and the log in `~/Library/Application Support/SlopAMP`; downloads in `~/Downloads/SlopAMP`.
+- **Windows that snap and dock** as on Windows and Linux. The video window goes fullscreen in a Space of its own and comes back to its place, without changing the layout.
+- **Mac ways.** ⌘ works wherever Ctrl does (and the shortcuts show ⌘); a SlopAMP / Edit / Window menu bar; songs, videos and playlists open from the Finder (Open With, double-click, a drop on the Dock icon); media keys, headphones and Control Centre through Now Playing; Minimize to the menu bar; the Trash and Show in Finder.
+- **Converting video** (CLIP, Convert, Fix for X, formats Chromium can't play) uses VideoToolbox on Apple silicon and OpenH264 on Intel Macs. FFmpeg on the Mac is built from source, from the same FFmpeg commit as the Windows and Linux versions and LGPL like them.
+- **Updates.** A Mac never updates by itself: SlopAMP says when a new version is out and opens the download page, like the Windows portable exe.
+- **15 Holiday & Seasonal skins** (Windows, Linux and macOS), in their own **Seasonal** section of the SKINS picker, the Library's SKINS list and Settings: Arctic Winter, Valentine's Day, Mardi Gras, St. Patrick's Day, Spring, Easter, Earth Day, Memorial Day, Summer Beach, 4th of July, Fall, Halloween, Thanksgiving, Christmas and New Year's Eve. Each is SlopAMP Classic with its own colours and pictures, all drawn inside the skin file. They're built-ins like the others: Edit a copy starts the Skin Editor from one.
+- Tests: `tests/mac.js` (on a Mac, in CI on GitHub's macOS runners); `tests/skins-and-tabs.js` checks every built-in skin, and the readability checks in the CLIP and Library tests now cover all 25.
+
 ## 3.2.2 — released Nov 21, 2026
 
 Windows and Linux. GitHub's code scanning (CodeQL) flagged five places where SlopAMP cleans up text that comes from outside; each one is now complete. Normal skins, X posts and caption files look exactly as before.

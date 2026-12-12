@@ -7152,7 +7152,7 @@ async function setPaint() {
   const sk = WM.skins;
   if (sk) {
     const g = (label, list) => list.length ? `<optgroup label="${htmlEsc(label)}">${list.map(s => `<option value="${htmlEsc(s.id)}">${htmlEsc(sk.nameOf(s.id))}</option>`).join('')}</optgroup>` : '';
-    $('#setSkin').innerHTML = g('Mine', sk.user) + g('Built-in', sk.list);
+    $('#setSkin').innerHTML = g('Mine', sk.user) + [...new Set(sk.list.map(s => s.group))].map(n => g(`Built-in: ${n}`, sk.list.filter(s => s.group === n))).join('');   // 4.0.0: by picker section (Colors, Styles, Seasonal)
     $('#setSkin').value = sk.saved;
   }
   const pn = WM.presetNames || [];

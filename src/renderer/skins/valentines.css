@@ -1,0 +1,353 @@
+/* SlopAMP skin: "Valentine's Day" - made from "SlopAMP Classic".
+   slopamp: {"v":1,"name":"Valentine's Day","base":"classic","baseName":"SlopAMP Classic","sw":["#4a1430","#4e1634","#240a16","#ffb3c8","#1c0610","#fbeae4"]}
+   Deep wine and burgundy panels with rose-gold trim: lace-scalloped title bars with hearts and a cupid's arrow beside the window name,
+   a heart logo, rose-pink glowing LCD digits, a satin-ribbon seek bar with a heart thumb, a pink volume with drifting sparkles,
+   soft bokeh, hearts rising slowly and rose petals drifting behind the player and the playlist, a bouquet in the playlist corner,
+   an occasional cupid's arrow and a heartbeat on the playing row. Every picture is drawn inside this file.
+   Loaded on top of classic.css; only what differs from Classic is here.
+   To share it, share this file: Library > SKINS > Import adds it to another SlopAMP. */
+:root {
+  --green: #ff7fa6;
+  --green-dim: #4a1628;
+  --green-mid: #d9547f;
+  --amber: #f0cf9a;
+  --white: #fff6f2;
+  --red: #ff4d6a;
+  --frame: #4a1430;
+  --frame-2: #5e1c3c;
+  --bevel-hi: #e8b4a0;
+  --bevel-lo: #1a050f;
+  --edge: #12030a;
+  --ink: #f6dfe6;
+  --ink-muted: #d6b3c0;
+  --ink-dim: #c8a2b2;
+  --ink-menu: #fdeef2;
+  --ink-green: #ffe3ea;
+  --ink-green-dim: #e0a8ba;
+  --title-ink: #ffe3d2;
+  --pl-green: #fbeae4;
+  --pl-sel: linear-gradient(90deg, #d8265a, #9a1240 55%, #4f0c24);
+  --line-green: #a8566a;
+  --line-dim: #6a2a48;
+  --btn-top: #8e2c52;
+  --btn-bottom: #4a1230;
+  --btn-ink: #fff0ea;
+  --btn-green: #5a1630;
+  --btn-green-hover: #842048;
+  --menu-bg: #3a1026;
+  --dialog-bg: #2a0a1a;
+  --notice-bg: #220815;
+  --vctl: #33101f;
+  --vctl-ink: #f6dfe6;
+  --vctl-line: #6a2a48;
+  --seek: #ff7fa6;
+  --black: #1c0610;
+  --lcd: #240a16;
+  --list-bg: #1c0610;
+  --tabs-bg: #14040b;
+  --screen-bg: #000;
+  --list-cur: #fff;
+  --ov-title: var(--green);
+  --ov-text: #f1dbe4;
+  --lcd-on: #ffb3c8;
+  --lcd-off: #3a1426;
+  --lcd-glow: rgba(255,130,170,.85);
+  --state-play: #ffd9a0;
+  --state-pause: #ff9fbd;
+  --state-stop: #ff4d6a;
+  --spectrum-low: #ff4d7a;
+  --spectrum-mid: #ff9fbd;
+  --spectrum-high: #f0cf9a;
+  --spectrum-peak: #fff0ea;
+  --spectrum-scope: #ffb3c8;
+  --bars-bottom: rgba(255,77,122,.85);
+  --bars-top: rgba(240,207,154,.5);
+  --eq-curve-axis: #5a2038;
+  --eq-curve-on: #ffb3c8;
+  --eq-curve-off: #a8566a;
+  --eq-fill-up: linear-gradient(#f0cf9a, #ff4d7a);
+  --eq-fill-down: linear-gradient(#ff4d7a, #9a1240);
+  --frame-outer: #12030a;
+  --frame-bg: #24081a;
+  --frame-border: #d9967f;
+  --tb-ink: #ffe3d2;
+  --tb-bg: linear-gradient(180deg, #4e1634, #1c0610);
+  --tb-glow: rgba(255,170,190,.8);
+  --tb-rule: #e8b4a0;
+  --tb-rule-h: 9px;
+  --close-hover: #e8305a;
+  --logo-hi: #ffd2dc;
+  --logo-lo: #7a1232;
+  --grip: #e8b4a0;
+  --snap: #ffb3c8;
+  --badge: #ff7fa6;
+  --badge-glow: rgba(255,127,166,.7);
+  --badge-glow-hover: rgba(255,190,210,1);
+  --lit-ink: #ffb3c8;
+  --btn-on-ink: #ffd0dc;
+  --tab-count-on: #ff9fbd;
+  --tab-ink: #e6c3cf;
+  --tab-count: #c49aab;
+  --menu-accent: #ff9fbd;
+  --menu-hover-ink: #fff6f2;
+  --hint-ink: #cda6b4;
+  --warn-ink: #ffd08a;
+  --ind-off: #8e6074;
+  --list-sel-ink: #ffffff;
+  --list-cur-sel: #fff;
+  --ver-ink: #ffd9c8;
+  --ver-opacity: .8;
+  --doc-bg: #ffffff;
+  --field-bg: #1c0610;
+  --field-ink: #ffe3ea;
+  --field-line: #6a2a48;
+  --deck-bg: linear-gradient(180deg, #5e1b3e, #2e0d20 46%, #16050e);
+  --eq-bg: linear-gradient(180deg, #54173a, #230a18);
+  --vctl-bg: linear-gradient(180deg, #54173a, #33101f 60%, #1e0912);
+  --plbar-bg: linear-gradient(#66203f, #260a18);
+  --plbar2-bg: linear-gradient(#54173a, #1a0610);
+  --info-27: #5a1a3a;
+  --info-42: #ff9fbd;
+  --info-46: #ff7fa6;
+  --info-75: #ffd9a8;
+  --info-75b: #ffe0b0;
+  --violet-83: #ffd0e0;
+  --green-a08: rgba(255,127,166,.08);
+  --green-a15: rgba(255,127,166,.15);
+  --green-a25: rgba(255,127,166,.25);
+  --green-a50: rgba(255,127,166,.50);
+  --green-a55: rgba(255,127,166,.55);
+  --green-a60: rgba(255,127,166,.60);
+  --green-a70: rgba(255,127,166,.70);
+  --green-a95: rgba(255,127,166,.95);
+  --white-a40: rgba(255,246,242,.4);
+  --accent-55-a35: rgba(255,150,180,.28);
+  --accent-13-a92: rgba(90,22,48,.92);
+  --base-04: #14040b;
+  --base-06: #1f0812;
+  --base-06b: #15080d;
+  --base-06c: #17090e;
+  --base-07: #26091a;
+  --base-07b: #220817;
+  --base-08: #1c0b11;
+  --base-09: #220d15;
+  --base-09b: #200c13;
+  --base-12: #3a1026;
+  --base-13: #31131e;
+  --base-13b: #31131e;
+  --base-13c: #2e121c;
+  --base-14: #33141f;
+  --base-14b: #32131e;
+  --base-17: #3d1826;
+  --base-17b: #401927;
+  --base-18: #421a29;
+  --base-20: #481c2c;
+  --base-20b: #491d2d;
+  --base-20c: #491d2d;
+  --base-20d: #481c2c;
+  --base-21: #4b1e2e;
+  --base-22: #501f31;
+  --base-22b: #501f31;
+  --base-24: #592337;
+  --base-34b: #7c334e;
+  --base-39: #8b3a58;
+  --base-42: #983f60;
+  --base-47: #a8486b;
+  --base-60: #ba7781;
+  --base-70: #c99e9a;
+  --base-80: #dac3be;
+  --base-81: #dcc6c1;
+  --base-81b: #dbc5c0;
+  --base-86: #e5d4d0;
+  --base-87b: #e8dad6;
+  --base-96: #f7f3f2;
+  --accent-16: #44101c;
+  --accent-18: #4b121f;
+  --accent-20b: #531422;
+  --accent-23: #7a1232;
+  --accent-27: #e8456f;
+  --accent-27b: #d33a64;
+  --accent-30: #f0567e;
+  --accent-36: #a71036;
+  --accent-44: #ff7aa0;
+  --accent-51: #e81a4d;
+  --accent-62: #e77856;
+  --accent-73: #ee9d84;
+  --accent-73b: #ee9e85;
+  --accent-79: #f1b3a1;
+  --accent-92: #fae4dd;
+  --accent-94: #fbe9e3;
+}
+
+/* the pictures, drawn once and reused below (inline SVG, so nothing is downloaded) */
+:root {
+  --vd-bokeh: url("data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 320 220%22 width=%22320%22 height=%22220%22 %3E%3Ccircle cx=%22119%22 cy=%2230%22 r=%2222.4%22 fill=%22none%22 stroke=%22%23ff7fa6%22 stroke-width=%221.2%22 opacity=%220.11%22/%3E%3Ccircle cx=%22119%22 cy=%2230%22 r=%2222.4%22 fill=%22%23ff7fa6%22 opacity=%220.08%22/%3E%3Ccircle cx=%22300%22 cy=%22154%22 r=%2218.7%22 fill=%22none%22 stroke=%22%23ff4d7a%22 stroke-width=%221.2%22 opacity=%220.15%22/%3E%3Ccircle cx=%22300%22 cy=%22154%22 r=%2218.7%22 fill=%22%23ff4d7a%22 opacity=%220.11%22/%3E%3Ccircle cx=%2254%22 cy=%2211%22 r=%2221.3%22 fill=%22%23ffc6d6%22 opacity=%220.10%22/%3E%3Ccircle cx=%22248%22 cy=%2284%22 r=%2226.1%22 fill=%22%23ff7fa6%22 opacity=%220.05%22/%3E%3Ccircle cx=%22254%22 cy=%22196%22 r=%2215.5%22 fill=%22%23f0cf9a%22 opacity=%220.07%22/%3E%3Ccircle cx=%2214%22 cy=%22156%22 r=%2218.9%22 fill=%22%23ff7fa6%22 opacity=%220.04%22/%3E%3Ccircle cx=%22157%22 cy=%225%22 r=%2220.0%22 fill=%22%23ff4d7a%22 opacity=%220.10%22/%3E%3Ccircle cx=%221%22 cy=%22168%22 r=%2237.0%22 fill=%22%23ffc6d6%22 opacity=%220.05%22/%3E%3Ccircle cx=%2227%22 cy=%22119%22 r=%229.2%22 fill=%22%23ff7fa6%22 opacity=%220.08%22/%3E%3Ccircle cx=%2263%22 cy=%2215%22 r=%2224.6%22 fill=%22%23ffc6d6%22 opacity=%220.05%22/%3E%3Ccircle cx=%2255%22 cy=%22134%22 r=%2225.8%22 fill=%22none%22 stroke=%22%23ff7fa6%22 stroke-width=%221.2%22 opacity=%220.12%22/%3E%3Ccircle cx=%2255%22 cy=%22134%22 r=%2225.8%22 fill=%22%23ff7fa6%22 opacity=%220.08%22/%3E%3C/svg%3E");
+  --vd-heartsa: url("data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 200 260%22 width=%22200%22 height=%22260%22 %3E%3Cpath d=%22M141.96 208.86 C128.73 198.94 129.83 189.02 136.45 189.02 C140.31 189.02 141.96 191.77 141.96 193.43 C141.96 191.77 143.61 189.02 147.47 189.02 C154.09 189.02 155.19 198.94 141.96 208.86 Z%22 fill=%22%23f0cf9a%22 opacity=%220.36%22 transform=%22rotate%287 142.0 198.9%29%22/%3E%3Cpath d=%22M57.22 37.78 C42.46 26.71 43.69 15.64 51.07 15.64 C55.37 15.64 57.22 18.72 57.22 20.56 C57.22 18.72 59.06 15.64 63.37 15.64 C70.75 15.64 71.98 26.71 57.22 37.78 Z%22 fill=%22%23ffc6d6%22 opacity=%220.41%22 transform=%22rotate%288 57.2 26.7%29%22/%3E%3Cpath d=%22M79.89 50.76 C64.21 39.00 65.51 27.24 73.36 27.24 C77.93 27.24 79.89 30.50 79.89 32.46 C79.89 30.50 81.85 27.24 86.43 27.24 C94.27 27.24 95.58 39.00 79.89 50.76 Z%22 fill=%22%23ffc6d6%22 opacity=%220.36%22 transform=%22rotate%28-9 79.9 39.0%29%22/%3E%3Cpath d=%22M43.46 225.71 C32.38 217.40 33.30 209.08 38.84 209.08 C42.08 209.08 43.46 211.39 43.46 212.78 C43.46 211.39 44.85 209.08 48.08 209.08 C53.62 209.08 54.54 217.40 43.46 225.71 Z%22 fill=%22%23ff4d7a%22 opacity=%220.43%22 transform=%22rotate%28-18 43.5 217.4%29%22/%3E%3Cpath d=%22M121.52 45.49 C113.13 39.20 113.83 32.91 118.03 32.91 C120.47 32.91 121.52 34.66 121.52 35.71 C121.52 34.66 122.57 32.91 125.02 32.91 C129.21 32.91 129.91 39.20 121.52 45.49 Z%22 fill=%22%23ff7fa6%22 opacity=%220.84%22 transform=%22rotate%28-22 121.5 39.2%29%22/%3E%3Cpath d=%22M48.27 253.48 C39.18 246.65 39.93 239.83 44.48 239.83 C47.13 239.83 48.27 241.73 48.27 242.87 C48.27 241.73 49.41 239.83 52.06 239.83 C56.61 239.83 57.37 246.65 48.27 253.48 Z%22 fill=%22%23ffc6d6%22 opacity=%220.49%22 transform=%22rotate%28-10 48.3 246.7%29%22/%3E%3Cpath d=%22M131.16 69.85 C118.77 60.56 119.80 51.27 126.00 51.27 C129.61 51.27 131.16 53.85 131.16 55.40 C131.16 53.85 132.71 51.27 136.32 51.27 C142.52 51.27 143.55 60.56 131.16 69.85 Z%22 fill=%22%23ffc6d6%22 opacity=%220.83%22 transform=%22rotate%282 131.2 60.6%29%22/%3E%3Cpath d=%22M75.01 57.31 C65.02 49.82 65.86 42.33 70.85 42.33 C73.76 42.33 75.01 44.41 75.01 45.66 C75.01 44.41 76.26 42.33 79.17 42.33 C84.17 42.33 85.00 49.82 75.01 57.31 Z%22 fill=%22%23ffc6d6%22 opacity=%220.48%22 transform=%22rotate%28-1 75.0 49.8%29%22/%3E%3Cpath d=%22M118.56 18.34 C108.54 10.83 109.38 3.32 114.38 3.32 C117.31 3.32 118.56 5.40 118.56 6.65 C118.56 5.40 119.81 3.32 122.73 3.32 C127.74 3.32 128.57 10.83 118.56 18.34 Z%22 fill=%22%23e8b4a0%22 opacity=%220.38%22 transform=%22rotate%280 118.6 10.8%29%22/%3E%3Cpath d=%22M96.73 99.09 C81.55 87.70 82.81 76.31 90.41 76.31 C94.84 76.31 96.73 79.48 96.73 81.37 C96.73 79.48 98.63 76.31 103.06 76.31 C110.65 76.31 111.92 87.70 96.73 99.09 Z%22 fill=%22%23ff4d7a%22 opacity=%220.59%22 transform=%22rotate%28-11 96.7 87.7%29%22/%3E%3Cpath d=%22M187.83 18.85 C180.26 13.17 180.89 7.49 184.67 7.49 C186.88 7.49 187.83 9.07 187.83 10.01 C187.83 9.07 188.77 7.49 190.98 7.49 C194.77 7.49 195.40 13.17 187.83 18.85 Z%22 fill=%22%23e8b4a0%22 opacity=%220.77%22 transform=%22rotate%28-21 187.8 13.2%29%22/%3E%3Cpath d=%22M85.79 110.31 C73.30 100.94 74.34 91.58 80.59 91.58 C84.23 91.58 85.79 94.18 85.79 95.74 C85.79 94.18 87.35 91.58 91.00 91.58 C97.24 91.58 98.28 100.94 85.79 110.31 Z%22 fill=%22%23ff7fa6%22 opacity=%220.58%22 transform=%22rotate%28-11 85.8 100.9%29%22/%3E%3Cpath d=%22M178.85 50.96 C165.61 41.03 166.72 31.10 173.33 31.10 C177.19 31.10 178.85 33.86 178.85 35.52 C178.85 33.86 180.50 31.10 184.36 31.10 C190.98 31.10 192.09 41.03 178.85 50.96 Z%22 fill=%22%23ffc6d6%22 opacity=%220.81%22 transform=%22rotate%287 178.8 41.0%29%22/%3E%3Cpath d=%22M73.99 143.74 C63.55 135.91 64.42 128.07 69.64 128.07 C72.69 128.07 73.99 130.25 73.99 131.55 C73.99 130.25 75.30 128.07 78.34 128.07 C83.57 128.07 84.44 135.91 73.99 143.74 Z%22 fill=%22%23ff4d7a%22 opacity=%220.40%22 transform=%22rotate%281 74.0 135.9%29%22/%3E%3Cpath d=%22M21.78 243.70 C6.18 232.00 7.48 220.30 15.28 220.30 C19.83 220.30 21.78 223.55 21.78 225.50 C21.78 223.55 23.73 220.30 28.28 220.30 C36.08 220.30 37.38 232.00 21.78 243.70 Z%22 fill=%22%23ff7fa6%22 opacity=%220.45%22 transform=%22rotate%2810 21.8 232.0%29%22/%3E%3C/svg%3E");
+  --vd-heartsb: url("data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 240 320%22 width=%22240%22 height=%22320%22 %3E%3Cpath d=%22M153.63 218.77 C140.41 208.85 141.51 198.94 148.12 198.94 C151.98 198.94 153.63 201.69 153.63 203.34 C153.63 201.69 155.28 198.94 159.14 198.94 C165.75 198.94 166.85 208.85 153.63 218.77 Z%22 fill=%22%23ffc6d6%22 opacity=%220.54%22 transform=%22rotate%281 153.6 208.9%29%22/%3E%3Cpath d=%22M150.60 158.31 C137.29 148.33 138.40 138.35 145.06 138.35 C148.94 138.35 150.60 141.12 150.60 142.78 C150.60 141.12 152.26 138.35 156.15 138.35 C162.80 138.35 163.91 148.33 150.60 158.31 Z%22 fill=%22%23f0cf9a%22 opacity=%220.46%22 transform=%22rotate%28-22 150.6 148.3%29%22/%3E%3Cpath d=%22M45.71 154.10 C30.43 142.65 31.71 131.19 39.34 131.19 C43.80 131.19 45.71 134.38 45.71 136.28 C45.71 134.38 47.62 131.19 52.07 131.19 C59.71 131.19 60.98 142.65 45.71 154.10 Z%22 fill=%22%23ffc6d6%22 opacity=%220.52%22 transform=%22rotate%28-9 45.7 142.6%29%22/%3E%3Cpath d=%22M191.00 37.72 C182.36 31.23 183.08 24.75 187.40 24.75 C189.92 24.75 191.00 26.55 191.00 27.63 C191.00 26.55 192.08 24.75 194.61 24.75 C198.93 24.75 199.65 31.23 191.00 37.72 Z%22 fill=%22%23e8b4a0%22 opacity=%220.69%22 transform=%22rotate%28-17 191.0 31.2%29%22/%3E%3Cpath d=%22M21.80 292.15 C13.59 286.00 14.27 279.85 18.38 279.85 C20.77 279.85 21.80 281.56 21.80 282.58 C21.80 281.56 22.82 279.85 25.21 279.85 C29.32 279.85 30.00 286.00 21.80 292.15 Z%22 fill=%22%23f0cf9a%22 opacity=%220.46%22 transform=%22rotate%285 21.8 286.0%29%22/%3E%3Cpath d=%22M41.28 152.06 C22.86 138.25 24.40 124.44 33.60 124.44 C38.97 124.44 41.28 128.28 41.28 130.58 C41.28 128.28 43.58 124.44 48.95 124.44 C58.16 124.44 59.69 138.25 41.28 152.06 Z%22 fill=%22%23ffc6d6%22 opacity=%220.62%22 transform=%22rotate%2817 41.3 138.3%29%22/%3E%3Cpath d=%22M220.81 283.08 C206.67 272.48 207.85 261.88 214.92 261.88 C219.04 261.88 220.81 264.82 220.81 266.59 C220.81 264.82 222.58 261.88 226.70 261.88 C233.77 261.88 234.95 272.48 220.81 283.08 Z%22 fill=%22%23f0cf9a%22 opacity=%220.44%22 transform=%22rotate%28-17 220.8 272.5%29%22/%3E%3Cpath d=%22M102.54 197.63 C90.13 188.33 91.16 179.03 97.37 179.03 C100.98 179.03 102.54 181.61 102.54 183.16 C102.54 181.61 104.09 179.03 107.70 179.03 C113.91 179.03 114.94 188.33 102.54 197.63 Z%22 fill=%22%23ff4d7a%22 opacity=%220.65%22 transform=%22rotate%2812 102.5 188.3%29%22/%3E%3Cpath d=%22M170.55 308.05 C162.21 301.79 162.90 295.54 167.07 295.54 C169.50 295.54 170.55 297.28 170.55 298.32 C170.55 297.28 171.59 295.54 174.02 295.54 C178.19 295.54 178.88 301.79 170.55 308.05 Z%22 fill=%22%23e8b4a0%22 opacity=%220.53%22 transform=%22rotate%281 170.5 301.8%29%22/%3E%3Cpath d=%22M96.55 118.98 C79.03 105.83 80.49 92.69 89.25 92.69 C94.36 92.69 96.55 96.34 96.55 98.53 C96.55 96.34 98.74 92.69 103.86 92.69 C112.62 92.69 114.08 105.83 96.55 118.98 Z%22 fill=%22%23e8b4a0%22 opacity=%220.47%22 transform=%22rotate%281 96.6 105.8%29%22/%3E%3Cpath d=%22M135.81 247.48 C123.72 238.42 124.73 229.36 130.77 229.36 C134.29 229.36 135.81 231.87 135.81 233.38 C135.81 231.87 137.32 229.36 140.84 229.36 C146.88 229.36 147.89 238.42 135.81 247.48 Z%22 fill=%22%23ffc6d6%22 opacity=%220.36%22 transform=%22rotate%285 135.8 238.4%29%22/%3E%3Cpath d=%22M14.11 219.54 C5.75 213.27 6.44 207.00 10.62 207.00 C13.06 207.00 14.11 208.74 14.11 209.79 C14.11 208.74 15.15 207.00 17.59 207.00 C21.77 207.00 22.47 213.27 14.11 219.54 Z%22 fill=%22%23ff7fa6%22 opacity=%220.54%22 transform=%22rotate%2816 14.1 213.3%29%22/%3E%3Cpath d=%22M131.08 69.70 C121.95 62.85 122.71 56.01 127.28 56.01 C129.94 56.01 131.08 57.91 131.08 59.05 C131.08 57.91 132.22 56.01 134.88 56.01 C139.45 56.01 140.21 62.85 131.08 69.70 Z%22 fill=%22%23e8b4a0%22 opacity=%220.37%22 transform=%22rotate%28-5 131.1 62.9%29%22/%3E%3Cpath d=%22M141.74 236.30 C128.26 226.19 129.39 216.08 136.13 216.08 C140.06 216.08 141.74 218.89 141.74 220.57 C141.74 218.89 143.43 216.08 147.36 216.08 C154.10 216.08 155.23 226.19 141.74 236.30 Z%22 fill=%22%23f0cf9a%22 opacity=%220.58%22 transform=%22rotate%28-9 141.7 226.2%29%22/%3E%3Cpath d=%22M110.39 227.20 C98.66 218.40 99.63 209.60 105.50 209.60 C108.93 209.60 110.39 212.04 110.39 213.51 C110.39 212.04 111.86 209.60 115.28 209.60 C121.15 209.60 122.13 218.40 110.39 227.20 Z%22 fill=%22%23ff4d7a%22 opacity=%220.47%22 transform=%22rotate%28-12 110.4 218.4%29%22/%3E%3Cpath d=%22M130.44 76.38 C117.33 66.55 118.43 56.72 124.98 56.72 C128.81 56.72 130.44 59.45 130.44 61.09 C130.44 59.45 132.08 56.72 135.91 56.72 C142.46 56.72 143.56 66.55 130.44 76.38 Z%22 fill=%22%23ffc6d6%22 opacity=%220.81%22 transform=%22rotate%28-22 130.4 66.6%29%22/%3E%3Cpath d=%22M204.40 259.15 C185.97 245.33 187.51 231.52 196.72 231.52 C202.10 231.52 204.40 235.35 204.40 237.66 C204.40 235.35 206.70 231.52 212.08 231.52 C221.29 231.52 222.82 245.33 204.40 259.15 Z%22 fill=%22%23ffc6d6%22 opacity=%220.47%22 transform=%22rotate%28-22 204.4 245.3%29%22/%3E%3C/svg%3E");
+  --vd-petalsa: url("data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 220 220%22 width=%22220%22 height=%22220%22 %3E%3Cg transform=%22translate%2856.5 119.0%29 rotate%28242%29 scale%283.48 5.61%29%22%3E%3Cpath d=%22M0 -1 C .95 -.7 1 .6 0 1 C -1 .6 -.95 -.7 0 -1Z%22 fill=%22%23ff8fb0%22 opacity=%220.80%22/%3E%3Cpath d=%22M0 -.8 Q.1 0 0 .8%22 stroke=%22%23fff0f3%22 stroke-width=%22.18%22 fill=%22none%22 opacity=%22.6%22/%3E%3C/g%3E%3Cg transform=%22translate%2821.4 10.7%29 rotate%28282%29 scale%284.58 7.38%29%22%3E%3Cpath d=%22M0 -1 C .95 -.7 1 .6 0 1 C -1 .6 -.95 -.7 0 -1Z%22 fill=%22%23ffb3c6%22 opacity=%220.67%22/%3E%3Cpath d=%22M0 -.8 Q.1 0 0 .8%22 stroke=%22%23fff0f3%22 stroke-width=%22.18%22 fill=%22none%22 opacity=%22.6%22/%3E%3C/g%3E%3Cg transform=%22translate%28211.1 103.9%29 rotate%28203%29 scale%284.57 7.38%29%22%3E%3Cpath d=%22M0 -1 C .95 -.7 1 .6 0 1 C -1 .6 -.95 -.7 0 -1Z%22 fill=%22%23c2305a%22 opacity=%220.80%22/%3E%3Cpath d=%22M0 -.8 Q.1 0 0 .8%22 stroke=%22%23fff0f3%22 stroke-width=%22.18%22 fill=%22none%22 opacity=%22.6%22/%3E%3C/g%3E%3Cg transform=%22translate%2838.7 137.5%29 rotate%28199%29 scale%284.65 7.50%29%22%3E%3Cpath d=%22M0 -1 C .95 -.7 1 .6 0 1 C -1 .6 -.95 -.7 0 -1Z%22 fill=%22%23ff8fb0%22 opacity=%220.84%22/%3E%3Cpath d=%22M0 -.8 Q.1 0 0 .8%22 stroke=%22%23fff0f3%22 stroke-width=%22.18%22 fill=%22none%22 opacity=%22.6%22/%3E%3C/g%3E%3Cg transform=%22translate%28145.0 21.1%29 rotate%2821%29 scale%284.39 7.08%29%22%3E%3Cpath d=%22M0 -1 C .95 -.7 1 .6 0 1 C -1 .6 -.95 -.7 0 -1Z%22 fill=%22%23ff8fb0%22 opacity=%220.70%22/%3E%3Cpath d=%22M0 -.8 Q.1 0 0 .8%22 stroke=%22%23fff0f3%22 stroke-width=%22.18%22 fill=%22none%22 opacity=%22.6%22/%3E%3C/g%3E%3Cg transform=%22translate%2814.3 184.6%29 rotate%28218%29 scale%283.72 6.00%29%22%3E%3Cpath d=%22M0 -1 C .95 -.7 1 .6 0 1 C -1 .6 -.95 -.7 0 -1Z%22 fill=%22%23c2305a%22 opacity=%220.73%22/%3E%3Cpath d=%22M0 -.8 Q.1 0 0 .8%22 stroke=%22%23fff0f3%22 stroke-width=%22.18%22 fill=%22none%22 opacity=%22.6%22/%3E%3C/g%3E%3Cg transform=%22translate%28171.4 98.7%29 rotate%2849%29 scale%284.81 7.76%29%22%3E%3Cpath d=%22M0 -1 C .95 -.7 1 .6 0 1 C -1 .6 -.95 -.7 0 -1Z%22 fill=%22%23ffb3c6%22 opacity=%220.61%22/%3E%3Cpath d=%22M0 -.8 Q.1 0 0 .8%22 stroke=%22%23fff0f3%22 stroke-width=%22.18%22 fill=%22none%22 opacity=%22.6%22/%3E%3C/g%3E%3Cg transform=%22translate%28109.0 60.6%29 rotate%28215%29 scale%284.19 6.75%29%22%3E%3Cpath d=%22M0 -1 C .95 -.7 1 .6 0 1 C -1 .6 -.95 -.7 0 -1Z%22 fill=%22%23ffb3c6%22 opacity=%220.76%22/%3E%3Cpath d=%22M0 -.8 Q.1 0 0 .8%22 stroke=%22%23fff0f3%22 stroke-width=%22.18%22 fill=%22none%22 opacity=%22.6%22/%3E%3C/g%3E%3Cg transform=%22translate%2886.7 79.6%29 rotate%28118%29 scale%283.98 6.42%29%22%3E%3Cpath d=%22M0 -1 C .95 -.7 1 .6 0 1 C -1 .6 -.95 -.7 0 -1Z%22 fill=%22%23ff8fb0%22 opacity=%220.89%22/%3E%3Cpath d=%22M0 -.8 Q.1 0 0 .8%22 stroke=%22%23fff0f3%22 stroke-width=%22.18%22 fill=%22none%22 opacity=%22.6%22/%3E%3C/g%3E%3Cg transform=%22translate%28147.1 197.5%29 rotate%28343%29 scale%284.62 7.45%29%22%3E%3Cpath d=%22M0 -1 C .95 -.7 1 .6 0 1 C -1 .6 -.95 -.7 0 -1Z%22 fill=%22%23ff8fb0%22 opacity=%220.82%22/%3E%3Cpath d=%22M0 -.8 Q.1 0 0 .8%22 stroke=%22%23fff0f3%22 stroke-width=%22.18%22 fill=%22none%22 opacity=%22.6%22/%3E%3C/g%3E%3Cg transform=%22translate%28150.5 74.6%29 rotate%28291%29 scale%283.88 6.26%29%22%3E%3Cpath d=%22M0 -1 C .95 -.7 1 .6 0 1 C -1 .6 -.95 -.7 0 -1Z%22 fill=%22%23ff8fb0%22 opacity=%220.63%22/%3E%3Cpath d=%22M0 -.8 Q.1 0 0 .8%22 stroke=%22%23fff0f3%22 stroke-width=%22.18%22 fill=%22none%22 opacity=%22.6%22/%3E%3C/g%3E%3C/svg%3E");
+  --vd-petalsb: url("data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 200 200%22 width=%22200%22 height=%22200%22 %3E%3Cg transform=%22translate%28104.0 156.4%29 rotate%2889%29 scale%284.87 7.85%29%22%3E%3Cpath d=%22M0 -1 C .95 -.7 1 .6 0 1 C -1 .6 -.95 -.7 0 -1Z%22 fill=%22%23ffb3c6%22 opacity=%220.85%22/%3E%3Cpath d=%22M0 -.8 Q.1 0 0 .8%22 stroke=%22%23fff0f3%22 stroke-width=%22.18%22 fill=%22none%22 opacity=%22.6%22/%3E%3C/g%3E%3Cg transform=%22translate%28137.6 129.7%29 rotate%28127%29 scale%282.86 4.62%29%22%3E%3Cpath d=%22M0 -1 C .95 -.7 1 .6 0 1 C -1 .6 -.95 -.7 0 -1Z%22 fill=%22%23ff6f9c%22 opacity=%220.72%22/%3E%3Cpath d=%22M0 -.8 Q.1 0 0 .8%22 stroke=%22%23fff0f3%22 stroke-width=%22.18%22 fill=%22none%22 opacity=%22.6%22/%3E%3C/g%3E%3Cg transform=%22translate%28145.3 54.4%29 rotate%28327%29 scale%283.79 6.11%29%22%3E%3Cpath d=%22M0 -1 C .95 -.7 1 .6 0 1 C -1 .6 -.95 -.7 0 -1Z%22 fill=%22%23ffb3c6%22 opacity=%220.87%22/%3E%3Cpath d=%22M0 -.8 Q.1 0 0 .8%22 stroke=%22%23fff0f3%22 stroke-width=%22.18%22 fill=%22none%22 opacity=%22.6%22/%3E%3C/g%3E%3Cg transform=%22translate%28181.9 81.9%29 rotate%2871%29 scale%284.96 7.99%29%22%3E%3Cpath d=%22M0 -1 C .95 -.7 1 .6 0 1 C -1 .6 -.95 -.7 0 -1Z%22 fill=%22%23ff6f9c%22 opacity=%220.86%22/%3E%3Cpath d=%22M0 -.8 Q.1 0 0 .8%22 stroke=%22%23fff0f3%22 stroke-width=%22.18%22 fill=%22none%22 opacity=%22.6%22/%3E%3C/g%3E%3Cg transform=%22translate%28169.1 35.8%29 rotate%28351%29 scale%284.27 6.88%29%22%3E%3Cpath d=%22M0 -1 C .95 -.7 1 .6 0 1 C -1 .6 -.95 -.7 0 -1Z%22 fill=%22%23ff8fb0%22 opacity=%220.67%22/%3E%3Cpath d=%22M0 -.8 Q.1 0 0 .8%22 stroke=%22%23fff0f3%22 stroke-width=%22.18%22 fill=%22none%22 opacity=%22.6%22/%3E%3C/g%3E%3Cg transform=%22translate%28107.4 170.4%29 rotate%28209%29 scale%284.11 6.63%29%22%3E%3Cpath d=%22M0 -1 C .95 -.7 1 .6 0 1 C -1 .6 -.95 -.7 0 -1Z%22 fill=%22%23ffb3c6%22 opacity=%220.63%22/%3E%3Cpath d=%22M0 -.8 Q.1 0 0 .8%22 stroke=%22%23fff0f3%22 stroke-width=%22.18%22 fill=%22none%22 opacity=%22.6%22/%3E%3C/g%3E%3Cg transform=%22translate%28180.9 95.2%29 rotate%28349%29 scale%284.95 7.99%29%22%3E%3Cpath d=%22M0 -1 C .95 -.7 1 .6 0 1 C -1 .6 -.95 -.7 0 -1Z%22 fill=%22%23e84a7a%22 opacity=%220.86%22/%3E%3Cpath d=%22M0 -.8 Q.1 0 0 .8%22 stroke=%22%23fff0f3%22 stroke-width=%22.18%22 fill=%22none%22 opacity=%22.6%22/%3E%3C/g%3E%3Cg transform=%22translate%28157.7 177.3%29 rotate%28292%29 scale%282.65 4.27%29%22%3E%3Cpath d=%22M0 -1 C .95 -.7 1 .6 0 1 C -1 .6 -.95 -.7 0 -1Z%22 fill=%22%23ffb3c6%22 opacity=%220.62%22/%3E%3Cpath d=%22M0 -.8 Q.1 0 0 .8%22 stroke=%22%23fff0f3%22 stroke-width=%22.18%22 fill=%22none%22 opacity=%22.6%22/%3E%3C/g%3E%3C/svg%3E");
+  --vd-spark: url("data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 200 200%22 width=%22200%22 height=%22200%22 %3E%3Cpath d=%22M52.5 24.3 L53.4 27.6 L56.8 28.6 L53.4 29.5 L52.5 32.9 L51.5 29.5 L48.2 28.6 L51.5 27.6 Z%22 fill=%22%23ffffff%22 opacity=%221.00%22/%3E%3Cpath d=%22M26.2 8.8 L27.3 12.5 L31.0 13.6 L27.3 14.6 L26.2 18.3 L25.2 14.6 L21.5 13.6 L25.2 12.5 Z%22 fill=%22%23ffd9e4%22 opacity=%221.00%22/%3E%3Cpath d=%22M154.1 143.9 L154.9 146.9 L157.9 147.7 L154.9 148.6 L154.1 151.6 L153.2 148.6 L150.3 147.7 L153.2 146.9 Z%22 fill=%22%23ffe9b8%22 opacity=%221.00%22/%3E%3Cpath d=%22M74.8 144.8 L76.1 149.1 L80.4 150.4 L76.1 151.6 L74.8 155.9 L73.6 151.6 L69.3 150.4 L73.6 149.1 Z%22 fill=%22%23ffd9e4%22 opacity=%221.00%22/%3E%3Cpath d=%22M48.6 171.4 L49.8 175.7 L54.1 176.9 L49.8 178.2 L48.6 182.5 L47.4 178.2 L43.1 176.9 L47.4 175.7 Z%22 fill=%22%23ffd9e4%22 opacity=%221.00%22/%3E%3Cpath d=%22M154.1 40.8 L155.0 43.9 L158.1 44.8 L155.0 45.7 L154.1 48.9 L153.2 45.7 L150.0 44.8 L153.2 43.9 Z%22 fill=%22%23ffe9b8%22 opacity=%221.00%22/%3E%3Cpath d=%22M166.1 177.4 L167.3 181.7 L171.7 183.0 L167.3 184.2 L166.1 188.5 L164.9 184.2 L160.5 183.0 L164.9 181.7 Z%22 fill=%22%23ffd9e4%22 opacity=%221.00%22/%3E%3Cpath d=%22M25.6 114.0 L26.7 117.9 L30.7 119.1 L26.7 120.2 L25.6 124.1 L24.5 120.2 L20.5 119.1 L24.5 117.9 Z%22 fill=%22%23ffe9b8%22 opacity=%221.00%22/%3E%3Cpath d=%22M54.8 50.5 L55.7 53.6 L58.8 54.5 L55.7 55.4 L54.8 58.5 L53.9 55.4 L50.8 54.5 L53.9 53.6 Z%22 fill=%22%23ffe9b8%22 opacity=%221.00%22/%3E%3Cpath d=%22M161.3 7.3 L162.2 10.4 L165.3 11.3 L162.2 12.2 L161.3 15.3 L160.4 12.2 L157.3 11.3 L160.4 10.4 Z%22 fill=%22%23ffe9b8%22 opacity=%221.00%22/%3E%3C/svg%3E");
+  --vd-bouquet: url("data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 120 120%22 width=%22120%22 height=%22120%22 %3E%3Cpath d=%22M62 118 C60 96 54 84 40 62 M62 118 C62 92 64 80 76 56 M62 118 C64 100 74 90 96 70%22 stroke=%22%232a5a34%22 stroke-width=%223%22 fill=%22none%22 stroke-linecap=%22round%22/%3E%3Cpath transform=%22translate%2860.0 98.0%29 rotate%28-150%29%22 d=%22M0 0 C7.8 -9.9 18.2 -7.8 26.0 0 C18.2 7.8 7.8 9.9 0 0Z%22 fill=%22%232f6a3a%22 stroke=%22%23173a20%22 stroke-width=%22.6%22/%3E%3Cpath transform=%22translate%2860.0 98.0%29 rotate%28-150%29%22 d=%22M0 0 L24.7 0%22 stroke=%22%237fbf8a%22 stroke-width=%22.5%22 opacity=%22.7%22/%3E%3Cpath transform=%22translate%2864.0 92.0%29 rotate%28-30%29%22 d=%22M0 0 C7.2 -9.1 16.8 -7.2 24.0 0 C16.8 7.2 7.2 9.1 0 0Z%22 fill=%22%232f6a3a%22 stroke=%22%23173a20%22 stroke-width=%22.6%22/%3E%3Cpath transform=%22translate%2864.0 92.0%29 rotate%28-30%29%22 d=%22M0 0 L22.8 0%22 stroke=%22%237fbf8a%22 stroke-width=%22.5%22 opacity=%22.7%22/%3E%3Cpath transform=%22translate%2858.0 80.0%29 rotate%28-140%29%22 d=%22M0 0 C6.0 -7.6 14.0 -6.0 20.0 0 C14.0 6.0 6.0 7.6 0 0Z%22 fill=%22%232f6a3a%22 stroke=%22%23173a20%22 stroke-width=%22.6%22/%3E%3Cpath transform=%22translate%2858.0 80.0%29 rotate%28-140%29%22 d=%22M0 0 L19.0 0%22 stroke=%22%237fbf8a%22 stroke-width=%22.5%22 opacity=%22.7%22/%3E%3Cpath transform=%22translate%2870.0 84.0%29 rotate%28-40%29%22 d=%22M0 0 C6.0 -7.6 14.0 -6.0 20.0 0 C14.0 6.0 6.0 7.6 0 0Z%22 fill=%22%232f6a3a%22 stroke=%22%23173a20%22 stroke-width=%22.6%22/%3E%3Cpath transform=%22translate%2870.0 84.0%29 rotate%28-40%29%22 d=%22M0 0 L19.0 0%22 stroke=%22%237fbf8a%22 stroke-width=%22.5%22 opacity=%22.7%22/%3E%3Cellipse cx=%2241.8%22 cy=%2252.0%22 rx=%2222.0%22 ry=%2218.0%22 fill=%22%237a1232%22 stroke=%22%235a0c26%22 stroke-width=%22.7%22 transform=%22rotate%280 40.0 52.0%29%22/%3E%3Cellipse cx=%2241.2%22 cy=%2253.3%22 rx=%2218.7%22 ry=%2215.3%22 fill=%22%23a8204a%22 stroke=%22%235a0c26%22 stroke-width=%22.7%22 transform=%22rotate%2847 40.0 52.0%29%22/%3E%3Cellipse cx=%2239.9%22 cy=%2253.8%22 rx=%2215.4%22 ry=%2212.6%22 fill=%22%23d93a6a%22 stroke=%22%235a0c26%22 stroke-width=%22.7%22 transform=%22rotate%2894 40.0 52.0%29%22/%3E%3Cellipse cx=%2238.6%22 cy=%2253.1%22 rx=%2212.1%22 ry=%229.9%22 fill=%22%23ee5782%22 stroke=%22%235a0c26%22 stroke-width=%22.7%22 transform=%22rotate%28141 40.0 52.0%29%22/%3E%3Cellipse cx=%2238.3%22 cy=%2251.8%22 rx=%228.8%22 ry=%227.2%22 fill=%22%23ff8fb0%22 stroke=%22%235a0c26%22 stroke-width=%22.7%22 transform=%22rotate%28188 40.0 52.0%29%22/%3E%3Cellipse cx=%2239.0%22 cy=%2250.6%22 rx=%225.5%22 ry=%224.5%22 fill=%22%23ffb3c8%22 stroke=%22%235a0c26%22 stroke-width=%22.7%22 transform=%22rotate%28235 40.0 52.0%29%22/%3E%3Cpath d=%22M40.0 52.0 L40.5 52.3 L40.4 53.1 L39.5 53.6 L38.2 53.4 L37.1 52.1 L37.1 50.1 L38.5 48.3 L41.1 47.6 L43.9 48.7 L45.7 51.5 L45.4 55.2 L42.8 58.3 L38.5 59.3 L34.1 57.4 L31.5 53.1 L31.9 47.7 L35.7 43.3 L41.7 41.8 L47.7 44.3 L51.3 50.1 L50.8 57.3 L46.0 63.1 L38.4 65.1 L30.7 62.1 L26.0 55.0%22 fill=%22none%22 stroke=%22%235a0c26%22 stroke-width=%22.9%22 opacity=%22.7%22/%3E%3Cellipse cx=%2233.8%22 cy=%2244.5%22 rx=%225.3%22 ry=%222.2%22 fill=%22%23ffffff%22 opacity=%22.18%22 transform=%22rotate%28-30 40.0 52.0%29%22/%3E%3Cellipse cx=%2280.1%22 cy=%2244.0%22 rx=%2226.0%22 ry=%2221.3%22 fill=%22%238a1638%22 stroke=%22%235a0c26%22 stroke-width=%22.7%22 transform=%22rotate%280 78.0 44.0%29%22/%3E%3Cellipse cx=%2279.4%22 cy=%2245.5%22 rx=%2222.1%22 ry=%2218.1%22 fill=%22%23a8204a%22 stroke=%22%235a0c26%22 stroke-width=%22.7%22 transform=%22rotate%2847 78.0 44.0%29%22/%3E%3Cellipse cx=%2277.9%22 cy=%2246.1%22 rx=%2218.2%22 ry=%2214.9%22 fill=%22%23e0456f%22 stroke=%22%235a0c26%22 stroke-width=%22.7%22 transform=%22rotate%2894 78.0 44.0%29%22/%3E%3Cellipse cx=%2276.4%22 cy=%2245.3%22 rx=%2214.3%22 ry=%2211.7%22 fill=%22%23ee5782%22 stroke=%22%235a0c26%22 stroke-width=%22.7%22 transform=%22rotate%28141 78.0 44.0%29%22/%3E%3Cellipse cx=%2275.9%22 cy=%2243.7%22 rx=%2210.4%22 ry=%228.5%22 fill=%22%23ff9db8%22 stroke=%22%235a0c26%22 stroke-width=%22.7%22 transform=%22rotate%28188 78.0 44.0%29%22/%3E%3Cellipse cx=%2276.8%22 cy=%2242.3%22 rx=%226.5%22 ry=%225.3%22 fill=%22%23ffb3c8%22 stroke=%22%235a0c26%22 stroke-width=%22.7%22 transform=%22rotate%28235 78.0 44.0%29%22/%3E%3Cpath d=%22M78.0 44.0 L78.6 44.4 L78.4 45.3 L77.4 45.9 L75.9 45.7 L74.6 44.1 L74.6 41.8 L76.3 39.6 L79.3 38.8 L82.6 40.1 L84.7 43.4 L84.4 47.8 L81.3 51.4 L76.2 52.6 L71.0 50.4 L67.9 45.3 L68.5 38.9 L72.9 33.7 L80.0 32.0 L87.1 34.9 L91.3 41.8 L90.8 50.2 L85.1 57.1 L76.1 59.4 L67.0 55.9 L61.5 47.5%22 fill=%22none%22 stroke=%22%235a0c26%22 stroke-width=%22.9%22 opacity=%22.7%22/%3E%3Cellipse cx=%2270.7%22 cy=%2235.2%22 rx=%226.2%22 ry=%222.6%22 fill=%22%23ffffff%22 opacity=%22.18%22 transform=%22rotate%28-30 78.0 44.0%29%22/%3E%3Cellipse cx=%2299.4%22 cy=%2266.0%22 rx=%2217.0%22 ry=%2213.9%22 fill=%22%237a1232%22 stroke=%22%235a0c26%22 stroke-width=%22.7%22 transform=%22rotate%280 98.0 66.0%29%22/%3E%3Cellipse cx=%2298.9%22 cy=%2267.0%22 rx=%2214.4%22 ry=%2211.8%22 fill=%22%23a8204a%22 stroke=%22%235a0c26%22 stroke-width=%22.7%22 transform=%22rotate%2847 98.0 66.0%29%22/%3E%3Cellipse cx=%2297.9%22 cy=%2267.4%22 rx=%2211.9%22 ry=%229.8%22 fill=%22%23d93a6a%22 stroke=%22%235a0c26%22 stroke-width=%22.7%22 transform=%22rotate%2894 98.0 66.0%29%22/%3E%3Cellipse cx=%2296.9%22 cy=%2266.9%22 rx=%229.4%22 ry=%227.7%22 fill=%22%23ee5782%22 stroke=%22%235a0c26%22 stroke-width=%22.7%22 transform=%22rotate%28141 98.0 66.0%29%22/%3E%3Cellipse cx=%2296.7%22 cy=%2265.8%22 rx=%226.8%22 ry=%225.6%22 fill=%22%23ff8fb0%22 stroke=%22%235a0c26%22 stroke-width=%22.7%22 transform=%22rotate%28188 98.0 66.0%29%22/%3E%3Cellipse cx=%2297.2%22 cy=%2264.9%22 rx=%224.2%22 ry=%223.5%22 fill=%22%23ffb3c8%22 stroke=%22%235a0c26%22 stroke-width=%22.7%22 transform=%22rotate%28235 98.0 66.0%29%22/%3E%3Cpath d=%22M98.0 66.0 L98.4 66.3 L98.3 66.8 L97.6 67.3 L96.6 67.1 L95.8 66.1 L95.8 64.6 L96.9 63.1 L98.9 62.6 L101.0 63.4 L102.4 65.6 L102.2 68.5 L100.1 70.9 L96.8 71.6 L93.5 70.2 L91.4 66.8 L91.8 62.6 L94.7 59.3 L99.3 58.2 L103.9 60.1 L106.7 64.5 L106.3 70.1 L102.6 74.5 L96.8 76.1 L90.8 73.8 L87.2 68.3%22 fill=%22none%22 stroke=%22%235a0c26%22 stroke-width=%22.9%22 opacity=%22.7%22/%3E%3Cellipse cx=%2293.2%22 cy=%2260.2%22 rx=%224.1%22 ry=%221.7%22 fill=%22%23ffffff%22 opacity=%22.18%22 transform=%22rotate%28-30 98.0 66.0%29%22/%3E%3Cpath d=%22M52 104 L72 104 L68 112 L56 112Z%22 fill=%22%23f0cf9a%22 stroke=%22%23a8784a%22 stroke-width=%22.7%22/%3E%3Cpath d=%22M62 106 C50 100 46 112 52 116 C56 112 58 110 62 108 C66 110 68 112 72 116 C78 112 74 100 62 106Z%22 fill=%22%23e8b4a0%22 stroke=%22%23a8784a%22 stroke-width=%22.6%22/%3E%3C/svg%3E");
+  --vd-rose: url("data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 60 70%22 width=%2260%22 height=%2270%22 %3E%3Cpath d=%22M30 66 C30 54 28 48 22 40%22 stroke=%22%232a5a34%22 stroke-width=%222.4%22 fill=%22none%22 stroke-linecap=%22round%22/%3E%3Cpath transform=%22translate%2830.0 56.0%29 rotate%28-145%29%22 d=%22M0 0 C4.8 -6.1 11.2 -4.8 16.0 0 C11.2 4.8 4.8 6.1 0 0Z%22 fill=%22%232f6a3a%22 stroke=%22%23173a20%22 stroke-width=%22.6%22/%3E%3Cpath transform=%22translate%2830.0 56.0%29 rotate%28-145%29%22 d=%22M0 0 L15.2 0%22 stroke=%22%237fbf8a%22 stroke-width=%22.5%22 opacity=%22.7%22/%3E%3Cpath transform=%22translate%2830.0 52.0%29 rotate%28-35%29%22 d=%22M0 0 C4.5 -5.7 10.5 -4.5 15.0 0 C10.5 4.5 4.5 5.7 0 0Z%22 fill=%22%232f6a3a%22 stroke=%22%23173a20%22 stroke-width=%22.6%22/%3E%3Cpath transform=%22translate%2830.0 52.0%29 rotate%28-35%29%22 d=%22M0 0 L14.2 0%22 stroke=%22%237fbf8a%22 stroke-width=%22.5%22 opacity=%22.7%22/%3E%3Cellipse cx=%2225.4%22 cy=%2228.0%22 rx=%2217.0%22 ry=%2213.9%22 fill=%22%237a1232%22 stroke=%22%235a0c26%22 stroke-width=%22.7%22 transform=%22rotate%280 24.0 28.0%29%22/%3E%3Cellipse cx=%2224.9%22 cy=%2229.0%22 rx=%2214.4%22 ry=%2211.8%22 fill=%22%23a8204a%22 stroke=%22%235a0c26%22 stroke-width=%22.7%22 transform=%22rotate%2847 24.0 28.0%29%22/%3E%3Cellipse cx=%2223.9%22 cy=%2229.4%22 rx=%2211.9%22 ry=%229.8%22 fill=%22%23d93a6a%22 stroke=%22%235a0c26%22 stroke-width=%22.7%22 transform=%22rotate%2894 24.0 28.0%29%22/%3E%3Cellipse cx=%2222.9%22 cy=%2228.9%22 rx=%229.4%22 ry=%227.7%22 fill=%22%23ee5782%22 stroke=%22%235a0c26%22 stroke-width=%22.7%22 transform=%22rotate%28141 24.0 28.0%29%22/%3E%3Cellipse cx=%2222.7%22 cy=%2227.8%22 rx=%226.8%22 ry=%225.6%22 fill=%22%23ff8fb0%22 stroke=%22%235a0c26%22 stroke-width=%22.7%22 transform=%22rotate%28188 24.0 28.0%29%22/%3E%3Cellipse cx=%2223.2%22 cy=%2226.9%22 rx=%224.2%22 ry=%223.5%22 fill=%22%23ffb3c8%22 stroke=%22%235a0c26%22 stroke-width=%22.7%22 transform=%22rotate%28235 24.0 28.0%29%22/%3E%3Cpath d=%22M24.0 28.0 L24.4 28.3 L24.3 28.8 L23.6 29.3 L22.6 29.1 L21.8 28.1 L21.8 26.6 L22.9 25.1 L24.9 24.6 L27.0 25.4 L28.4 27.6 L28.2 30.5 L26.1 32.9 L22.8 33.6 L19.5 32.2 L17.4 28.8 L17.8 24.6 L20.7 21.3 L25.3 20.2 L29.9 22.1 L32.7 26.5 L32.3 32.1 L28.6 36.5 L22.8 38.1 L16.8 35.8 L13.2 30.3%22 fill=%22none%22 stroke=%22%235a0c26%22 stroke-width=%22.9%22 opacity=%22.7%22/%3E%3Cellipse cx=%2219.2%22 cy=%2222.2%22 rx=%224.1%22 ry=%221.7%22 fill=%22%23ffffff%22 opacity=%22.18%22 transform=%22rotate%28-30 24.0 28.0%29%22/%3E%3C/svg%3E");
+  --vd-arrow: url("data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 76 14%22 width=%2276%22 height=%2214%22 %3E%3Cpath d=%22M2 7 L10 7%22 stroke=%22%23ffd9e4%22 stroke-width=%221.6%22 stroke-linecap=%22round%22 opacity=%220.12%22/%3E%3Cpath d=%22M9 7 L17 7%22 stroke=%22%23ffd9e4%22 stroke-width=%221.5%22 stroke-linecap=%22round%22 opacity=%220.19%22/%3E%3Cpath d=%22M16 7 L24 7%22 stroke=%22%23ffd9e4%22 stroke-width=%221.4%22 stroke-linecap=%22round%22 opacity=%220.26%22/%3E%3Cpath d=%22M23 7 L31 7%22 stroke=%22%23ffd9e4%22 stroke-width=%221.2%22 stroke-linecap=%22round%22 opacity=%220.33%22/%3E%3Cpath d=%22M30 7 L38 7%22 stroke=%22%23ffd9e4%22 stroke-width=%221.1%22 stroke-linecap=%22round%22 opacity=%220.40%22/%3E%3Cpath d=%22M37 7 L45 7%22 stroke=%22%23ffd9e4%22 stroke-width=%221.0%22 stroke-linecap=%22round%22 opacity=%220.47%22/%3E%3Cpath d=%22M44 7 L70 7%22 stroke=%22%23f0cf9a%22 stroke-width=%221.4%22 stroke-linecap=%22round%22/%3E%3Cpath d=%22M44 7 L40 3.4 M44 7 L40 10.6 M48 7 L44.4 3.8 M48 7 L44.4 10.2%22 stroke=%22%23ff7fa6%22 stroke-width=%221.4%22 stroke-linecap=%22round%22/%3E%3Cpath d=%22M72.00 11.05 C66.60 7.00 67.05 2.95 69.75 2.95 C71.33 2.95 72.00 4.07 72.00 4.75 C72.00 4.07 72.67 2.95 74.25 2.95 C76.95 2.95 77.40 7.00 72.00 11.05 Z%22 fill=%22%23ff5c8a%22 opacity=%221.00%22 transform=%22rotate%2890 72.0 7.0%29%22 stroke=%22%23ffd2dc%22 stroke-width=%22.7%22/%3E%3C/svg%3E");
+  --vd-logo: url("data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 16 14%22 width=%2216%22 height=%2214%22 %3E%3Cpath d=%22M8.00 12.90 C0.40 7.20 1.03 1.50 4.83 1.50 C7.05 1.50 8.00 3.08 8.00 4.03 C8.00 3.08 8.95 1.50 11.17 1.50 C14.97 1.50 15.60 7.20 8.00 12.90 Z%22 fill=%22%23ff5c8a%22 opacity=%221.00%22 transform=%22rotate%280 8.0 7.2%29%22 stroke=%22%23ffd2dc%22 stroke-width=%22.7%22/%3E%3Cpath d=%22M4.2 4.2 C4.8 3 6 2.8 6.6 3.4%22 stroke=%22%23ffe3ea%22 stroke-width=%22.9%22 fill=%22none%22 stroke-linecap=%22round%22 opacity=%22.9%22/%3E%3C/svg%3E");
+}
+
+/* ---- title bars: wine with a rose-gold edge, a lace scallop, hearts and a cupid's arrow beside the name ---- */
+.frame-tb {
+  position: relative;
+  background:
+    linear-gradient(90deg, #8a5a48, #f6d0bc 20%, #c98a70 45%, #ffe3d2 55%, #c98a70 75%, #f6d0bc 90%, #8a5a48) left bottom / 100% 2px no-repeat,
+    linear-gradient(180deg, #5a1a3c 0%, #2c0c20 60%, #1c0610 100%);
+  box-shadow: inset 0 1px 0 rgba(255,190,210,.28);
+}
+.frame-tb > * { position: relative; z-index: 1; }
+.frame-tb::after { content: ''; position: absolute; left: 0; right: 0; top: 100%; height: 7px; z-index: 6; pointer-events: none;
+  background: url("data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 24 7%22 width=%2224%22 height=%227%22 %3E%3Cpath d=%22M0 0 H24 V1 A4 4 0 0 1 16 1 A4 4 0 0 1 8 1 A4 4 0 0 1 0 1Z%22 fill=%22%23ffd9e3%22/%3E%3Cpath d=%22M0 1 H24%22 stroke=%22%23e8b4a0%22 stroke-width=%22.5%22/%3E%3Ccircle cx=%224%22 cy=%222.4%22 r=%221.15%22 fill=%22%233b0f22%22/%3E%3Ccircle cx=%224%22 cy=%225.2%22 r=%22.6%22 fill=%22%233b0f22%22 opacity=%22.7%22/%3E%3Ccircle cx=%2212%22 cy=%222.4%22 r=%221.15%22 fill=%22%233b0f22%22/%3E%3Ccircle cx=%2212%22 cy=%225.2%22 r=%22.6%22 fill=%22%233b0f22%22 opacity=%22.7%22/%3E%3Ccircle cx=%2220%22 cy=%222.4%22 r=%221.15%22 fill=%22%233b0f22%22/%3E%3Ccircle cx=%2220%22 cy=%225.2%22 r=%22.6%22 fill=%22%233b0f22%22 opacity=%22.7%22/%3E%3Ccircle cx=%220%22 cy=%221.6%22 r=%22.7%22 fill=%22%23e8b4a0%22/%3E%3Ccircle cx=%228%22 cy=%221.6%22 r=%22.7%22 fill=%22%23e8b4a0%22/%3E%3Ccircle cx=%2216%22 cy=%221.6%22 r=%22.7%22 fill=%22%23e8b4a0%22/%3E%3Ccircle cx=%2224%22 cy=%221.6%22 r=%22.7%22 fill=%22%23e8b4a0%22/%3E%3C/svg%3E") left top / 24px 7px repeat-x; filter: drop-shadow(0 1px 1px rgba(20,0,10,.5)); }
+.win[data-win="video"] .frame-tb::after { display: none; }
+.frame-tb .rule { height: 9px; opacity: 1; margin-bottom: 2px; background: url("data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 30 9%22 width=%2230%22 height=%229%22 %3E%3Cpath d=%22M0 4.5 H30%22 stroke=%22%23e8b4a0%22 stroke-width=%22.6%22 opacity=%22.6%22 stroke-dasharray=%222 2%22/%3E%3Cpath d=%22M8.00 7.30 C4.40 4.60 4.70 1.90 6.50 1.90 C7.55 1.90 8.00 2.65 8.00 3.10 C8.00 2.65 8.45 1.90 9.50 1.90 C11.30 1.90 11.60 4.60 8.00 7.30 Z%22 fill=%22%23ff7fa6%22 opacity=%221.00%22 transform=%22rotate%280 8.0 4.6%29%22/%3E%3Cpath d=%22M19.0 2.1 L19.5 4.0 L21.4 4.5 L19.5 5.0 L19.0 6.9 L18.5 5.0 L16.6 4.5 L18.5 4.0 Z%22 fill=%22%23ffe9b8%22 opacity=%221.00%22/%3E%3Cpath d=%22M26.00 6.40 C23.60 4.60 23.80 2.80 25.00 2.80 C25.70 2.80 26.00 3.30 26.00 3.60 C26.00 3.30 26.30 2.80 27.00 2.80 C28.20 2.80 28.40 4.60 26.00 6.40 Z%22 fill=%22%23ffc6d6%22 opacity=%220.90%22 transform=%22rotate%280 26.0 4.6%29%22/%3E%3C/svg%3E") left center / 30px 9px repeat-x; animation: vd-twinkle 3s ease-in-out infinite alternate; will-change: opacity; }
+.frame-tb .rule ~ .rule { animation-delay: -1.5s; }
+.frame-name {
+  font-family: Georgia, "Palatino Linotype", serif; font-style: italic; font-weight: bold; letter-spacing: 4px; margin-bottom: 2px;
+  color: transparent; background: linear-gradient(180deg, #fff3ea 0%, #f6c9b0 48%, #c98a70 100%); -webkit-background-clip: text; background-clip: text;
+  text-shadow: none; filter: drop-shadow(0 0 4px rgba(255,150,180,.65));
+}
+.frame-name::before { content: ''; display: inline-block; width: 14px; height: 13px; margin: 0 6px -2px 0; background: url("data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 14 13%22 width=%2214%22 height=%2213%22 %3E%3Cpath d=%22M7.00 11.90 C0.20 6.80 0.77 1.70 4.17 1.70 C6.15 1.70 7.00 3.12 7.00 3.97 C7.00 3.12 7.85 1.70 9.83 1.70 C13.23 1.70 13.80 6.80 7.00 11.90 Z%22 fill=%22%23e8b4a0%22 opacity=%221.00%22 transform=%22rotate%280 7.0 6.8%29%22 stroke=%22%23fff0e6%22 stroke-width=%22.7%22/%3E%3Cpath d=%22M4.2 4 C4.8 3 5.8 2.8 6.4 3.3%22 stroke=%22%23fff6ee%22 stroke-width=%22.8%22 fill=%22none%22 opacity=%22.9%22/%3E%3C/svg%3E") center / contain no-repeat; -webkit-text-fill-color: initial; }
+.frame-name::after  { content: ''; display: inline-block; width: 24px; height: 14px; margin: 0 0 -3px 6px; background: url("data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 24 14%22 width=%2224%22 height=%2214%22 %3E%3Cpath d=%22M1.5 12.6 L5 11 M1.5 12.6 L2.4 9.2 M2.6 11.9 L3.4 8.7 M3.8 11.3 L4.6 8.1%22 stroke=%22%23f0cf9a%22 stroke-width=%22.9%22 stroke-linecap=%22round%22/%3E%3Cpath d=%22M12.00 13.70 C3.60 7.40 4.30 1.10 8.50 1.10 C10.95 1.10 12.00 2.85 12.00 3.90 C12.00 2.85 13.05 1.10 15.50 1.10 C19.70 1.10 20.40 7.40 12.00 13.70 Z%22 fill=%22%23ff5c8a%22 opacity=%221.00%22 transform=%22rotate%280 12.0 7.4%29%22 stroke=%22%23ffd2dc%22 stroke-width=%22.7%22/%3E%3Cpath d=%22M5 11 L22.4 3.4%22 stroke=%22%23f0cf9a%22 stroke-width=%221.1%22 stroke-linecap=%22round%22/%3E%3Cpath d=%22M22.8 3.2 L19.6 2.2 L20.6 5.2Z%22 fill=%22%23f0cf9a%22/%3E%3C/svg%3E") center / contain no-repeat; }
+.frame-ver { margin-bottom: 2px; }
+.logo-dot { position: relative; width: 15px; height: 13px; border-radius: 0; border: 0; margin-bottom: 1px; background: var(--vd-logo) center / contain no-repeat; box-shadow: none; filter: drop-shadow(0 0 4px rgba(255,100,150,.9)); animation: vd-beat 2.4s ease-in-out infinite; }
+.frame-btns { margin-bottom: 2px; }
+.frame-btns button { background: linear-gradient(#8e2c52, #3a0f26); color: #fff0ea; border-color: #f0c8b4 #12030a #12030a #f0c8b4; }
+.frame-btns button:active { background: #26091a; }
+.win { box-shadow: inset 0 0 0 1px rgba(255,190,200,.12); }
+
+/* ---- the player: wine night with soft bokeh, rising hearts, drifting petals, sparkles and a rose ---- */
+#deck {
+  position: relative; overflow: hidden;
+  background:
+    var(--vd-rose) right 64px bottom 2px / 44px 52px no-repeat,
+    linear-gradient(0deg, rgba(255,90,140,.26), rgba(255,90,140,0) 46px),
+    var(--vd-bokeh) 0 0 / 320px 220px,
+    linear-gradient(180deg, rgba(255,190,210,.12), rgba(255,190,210,0) 22px),
+    var(--deck-bg);
+}
+#deck > .deck-body, #deck > .posrow, #deck > .transport { position: relative; z-index: 1; }
+#deck::before { content: ""; position: absolute; pointer-events: none; will-change: transform, opacity; left: -20px; right: -20px; top: 0; height: calc(100% + 260px); z-index: 0; background: var(--vd-heartsa) 0 0 / 200px 260px repeat; opacity: .75; animation: vd-rise-a 36s linear infinite; }
+#deck::after { content: ""; position: absolute; pointer-events: none; will-change: transform, opacity; left: -20px; right: -20px; top: -220px; height: calc(100% + 220px); z-index: 0; background: var(--vd-petalsa) 0 0 / 220px 220px repeat; opacity: .8; animation: vd-fall-a 30s linear infinite; }
+.deck-body::before { content: ""; position: absolute; pointer-events: none; will-change: transform, opacity; inset: 0; z-index: -1; background: var(--vd-spark) 0 0 / 200px 200px repeat; animation: vd-twinkle 2.9s ease-in-out infinite alternate; }
+.transport::before { content: ""; position: absolute; pointer-events: none; will-change: transform, opacity; left: 0; top: 0; width: 76px; height: 14px; z-index: -1; background: var(--vd-arrow) center / contain no-repeat; animation: vd-arrow-deck 28s linear -4s infinite; }
+.lcd { position: relative; background: linear-gradient(180deg, #2a0c1a, #14040b); border-color: #12030a #e8b4a0 #e8b4a0 #12030a; box-shadow: inset 0 0 16px rgba(255,120,160,.18), 0 0 10px rgba(255,120,160,.25), 0 0 0 1px #6a3040; }
+.lcd-inset { text-shadow: 0 0 6px rgba(255,130,170,.7); background: linear-gradient(180deg, #2a0c1a, #14040b); }
+#clock { animation: vd-glow 4.4s ease-in-out infinite alternate; }
+.marquee-inner { letter-spacing: 1.5px; color: #ffc4d4; }
+.tog.on, .eqbtn.on { text-shadow: 0 0 6px rgba(255,150,180,.9); }
+.tog.on .led, .eqbtn.on .led { background: #ff9fbd; border-color: #4a1228; box-shadow: 0 0 6px #ff7fa6; }
+.tog .led, .eqbtn .led { background: #3a1426; border-color: #12030a; }
+.tb svg { filter: drop-shadow(0 0 3px rgba(255,130,170,.5)); }
+.tb, .tog, .pb, .eqbtn { box-shadow: inset 0 1px 0 rgba(255,200,215,.30); }
+.tb:active, .tog:active, .pb:active { box-shadow: none; background: #26091a; }
+.tog.wide, .pb { letter-spacing: 1px; }
+
+/* seek bar: a satin ribbon with a heart for a thumb */
+.pos::-webkit-slider-runnable-track {
+  height: 8px; background: url("data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 36 8%22 width=%2236%22 height=%228%22 %3E%3Cpath d=%22M6.0 1.8 L6.5 3.5 L8.2 4.0 L6.5 4.5 L6.0 6.2 L5.5 4.5 L3.8 4.0 L5.5 3.5 Z%22 fill=%22%23ffffff%22 opacity=%220.90%22/%3E%3Ccircle cx=%2219%22 cy=%224%22 r=%22.8%22 fill=%22%23ffe9b8%22 opacity=%22.9%22/%3E%3Cpath d=%22M29.0 2.3 L29.4 3.6 L30.7 4.0 L29.4 4.4 L29.0 5.7 L28.6 4.4 L27.3 4.0 L28.6 3.6 Z%22 fill=%22%23ffd9e4%22 opacity=%220.90%22/%3E%3C/svg%3E") 0 0 / 36px 8px repeat-x, linear-gradient(180deg, #ff9fbd 0, #e04a78 38%, #8f1a3c 70%, #c2305a 100%);
+  border-color: #f0c8b4 #a8784a #a8784a #f0c8b4; box-shadow: 0 0 7px rgba(255,110,160,.4);
+}
+.pos::-webkit-slider-thumb { width: 26px; height: 22px; margin-top: -7px; background: url("data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 26 22%22 width=%2226%22 height=%2222%22 %3E%3Cpath d=%22M13.00 20.85 C0.40 11.40 1.45 1.95 7.75 1.95 C11.43 1.95 13.00 4.58 13.00 6.15 C13.00 4.58 14.57 1.95 18.25 1.95 C24.55 1.95 25.60 11.40 13.00 20.85 Z%22 fill=%22%23ff4d7a%22 opacity=%221.00%22 transform=%22rotate%280 13.0 11.4%29%22 stroke=%22%23ffe0e8%22 stroke-width=%22.7%22/%3E%3Cpath d=%22M7 7.2 C8 5 10.4 4.8 11.4 6%22 stroke=%22%23ffd2dc%22 stroke-width=%221.6%22 fill=%22none%22 stroke-linecap=%22round%22 opacity=%22.85%22/%3E%3Cpath d=%22M19.6 2.6 L20.2 4.8 L22.4 5.4 L20.2 6.0 L19.6 8.2 L19.0 6.0 L16.8 5.4 L19.0 4.8 Z%22 fill=%22%23ffffff%22 opacity=%220.95%22/%3E%3C/svg%3E") center / contain no-repeat; border: 0; border-radius: 0; filter: drop-shadow(0 0 5px rgba(255,90,140,.9)); }
+.seek::-webkit-slider-thumb { background: radial-gradient(circle at 40% 30%, #fff0f4, #ff7fa6 60%, #b02a58); border-radius: 50%; box-shadow: 0 0 6px rgba(255,110,160,.85); }
+/* volume: pink with sparkles drifting up through it, and a little gold heart */
+.vol::-webkit-slider-runnable-track {
+  height: 7px; border-color: #12030a #e8b4a0 #e8b4a0 #12030a;
+  background:
+    linear-gradient(90deg, rgba(0,0,0,0) var(--p, 80%), #240a16 var(--p, 80%)),
+    url("data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 14 14%22 width=%2214%22 height=%2214%22 %3E%3Cpath d=%22M3.4 8.0 L3.9 9.9 L5.8 10.4 L3.9 10.9 L3.4 12.8 L2.9 10.9 L1.0 10.4 L2.9 9.9 Z%22 fill=%22%23fff6e0%22 opacity=%221.00%22/%3E%3Ccircle cx=%229.5%22 cy=%225%22 r=%22.9%22 fill=%22%23ffffff%22 opacity=%22.9%22/%3E%3Cpath d=%22M11.4 9.6 L11.8 11.0 L13.2 11.4 L11.8 11.8 L11.4 13.2 L11.0 11.8 L9.6 11.4 L11.0 11.0 Z%22 fill=%22%23ffe9b8%22 opacity=%221.00%22/%3E%3Ccircle cx=%226%22 cy=%222%22 r=%22.6%22 fill=%22%23ffffff%22 opacity=%22.85%22/%3E%3C/svg%3E") 0 0 / 14px 14px repeat-x,
+    linear-gradient(90deg, #9a1a48, #ff7fa6 var(--p, 80%), #240a16 var(--p, 80%));
+  animation: vd-bubbles 2.3s linear infinite;
+}
+.vol::-webkit-slider-thumb { width: 14px; height: 13px; margin-top: -4px; background: url("data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 14 13%22 width=%2214%22 height=%2213%22 %3E%3Cpath d=%22M7.00 11.90 C0.20 6.80 0.77 1.70 4.17 1.70 C6.15 1.70 7.00 3.12 7.00 3.97 C7.00 3.12 7.85 1.70 9.83 1.70 C13.23 1.70 13.80 6.80 7.00 11.90 Z%22 fill=%22%23f0cf9a%22 opacity=%221.00%22 transform=%22rotate%280 7.0 6.8%29%22 stroke=%22%23fff0c8%22 stroke-width=%22.7%22/%3E%3Cpath d=%22M4.2 4 C4.8 3 5.8 2.8 6.4 3.3%22 stroke=%22%23fffaf0%22 stroke-width=%22.8%22 fill=%22none%22 opacity=%22.9%22/%3E%3C/svg%3E") center / contain no-repeat; border: 0; border-radius: 0; filter: drop-shadow(0 0 3px rgba(255,220,150,.8)); }
+
+/* ---- equalizer ---- */
+#eqPanel { background: var(--vd-bokeh) 0 0 / 320px 220px, var(--eq-bg); position: relative; }
+.eq-knob { background: linear-gradient(#fff0e6, #e8b4a0); border-color: #5a1a30; border-radius: 2px; box-shadow: 0 0 4px rgba(255,140,170,.5); }
+.eq-slot { background: #14040b; }
+
+/* ---- video controls ---- */
+#vctl { box-shadow: inset 0 1px 0 #d9967f; }
+
+/* ---- playlist: bokeh, a rose bouquet in the corner, rising hearts, falling petals, sparkles and now-and-then a cupid's arrow, all behind the rows ---- */
+#plist {
+  position: relative; isolation: isolate; overflow: hidden;
+  background:
+    linear-gradient(0deg, rgba(255,90,140,.22), rgba(255,90,140,0) 130px),
+    var(--vd-bokeh) 0 0 / 320px 220px,
+    linear-gradient(180deg, #4a1230 0, #240a18 180px, #170610 100%);
+}
+#plist::before { content: ""; position: absolute; pointer-events: none; will-change: transform, opacity; left: -20px; right: -20px; top: 0; height: calc(100% + 320px); z-index: -1; background: var(--vd-heartsb) 0 0 / 240px 320px repeat; opacity: .5; animation: vd-rise-b 46s linear infinite; }
+#plist::after { content: ""; position: absolute; pointer-events: none; will-change: transform, opacity; left: -20px; right: -20px; top: -200px; height: calc(100% + 200px); z-index: -1; background: var(--vd-petalsb) 0 0 / 200px 200px repeat; opacity: .7; animation: vd-fall-b 34s linear infinite; }
+#histBar, .pl-add { position: relative; z-index: 2; }
+#tabs { position: relative; border-bottom-color: #d9967f; background: linear-gradient(#54173a, #14040b); }
+#tabs::before { content: ""; position: absolute; pointer-events: none; will-change: transform, opacity; left: 0; top: 0; width: 76px; height: 14px; z-index: -1; background: var(--vd-arrow) center / contain no-repeat; animation: vd-arrow-pl 32s linear -9s infinite; }
+#tabs::after { content: ""; position: absolute; pointer-events: none; will-change: transform, opacity; left: 0; right: 0; top: 0; height: 100vh; z-index: -1; background: var(--vd-spark) 0 0 / 200px 200px repeat; opacity: .8; animation: vd-twinkle 3.6s ease-in-out infinite alternate; }
+#plbar, #plbar2 { position: relative; }
+#plbar { box-shadow: inset 0 1px 0 rgba(255,200,215,.25); border-top-color: #d9967f; }
+#plbar::before { content: ""; position: absolute; pointer-events: none; will-change: transform, opacity; right: 4px; bottom: 100%; width: 118px; height: 118px; z-index: -1; background: var(--vd-bouquet) right bottom / contain no-repeat; opacity: .55; }
+#plbar2 { background: linear-gradient(0deg, rgba(255,90,140,.22), rgba(255,90,140,0) 20px), var(--plbar2-bg); }
+.ptab { background: linear-gradient(#66203f, #2c0c20); border-color: #6a2a48; border-radius: 4px 4px 0 0; }
+.ptab:hover { color: #ffffff; background: linear-gradient(#7e2a4e, #36102a); }
+.ptab.on { background: linear-gradient(#240a16, #1c0610); color: #ffc4d4; border-color: #d9967f; box-shadow: inset 0 2px 0 #ff7fa6; text-shadow: 0 0 7px rgba(255,130,170,.7); }
+.ptab.drop { background: #842048; }
+#list { position: relative; z-index: 1; text-shadow: 0 1px 2px rgba(20,2,10,.95), 0 0 6px rgba(20,2,10,.85); }
+#list li:nth-child(even) { background: rgba(255,200,215,.035); }
+#list li .n { color: #e0a898; text-shadow: none; }
+#list li .d { color: #ffc0cf; }
+#list li .tag { border-radius: 3px; }
+#list li.sel {
+  background: linear-gradient(90deg, #d8265a 0%, #a8184a 45%, #5a0e2a 100%);
+  box-shadow: inset 3px 0 0 #f0cf9a, inset 0 1px 0 rgba(255,200,215,.5), inset 0 -1px 0 rgba(0,0,0,.35), 0 0 12px rgba(255,60,120,.3);
+  text-shadow: 0 1px 1px rgba(50,0,20,.85);
+}
+#list li.sel .n, #list li.sel .d { color: #ffe9ee; }
+#list li.cur { position: relative; color: #fff; text-shadow: 0 0 8px rgba(255,150,180,.9), 0 1px 2px rgba(20,2,10,.9); }
+#list li.cur .n { color: #ffb3c8; }
+#list li.cur::before { content: ''; position: absolute; left: 0; top: 50%; width: 7px; height: 7px; margin-top: -3px; background: url("data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 14 13%22 width=%2214%22 height=%2213%22 %3E%3Cpath d=%22M7.00 11.90 C0.20 6.80 0.77 1.70 4.17 1.70 C6.15 1.70 7.00 3.12 7.00 3.97 C7.00 3.12 7.85 1.70 9.83 1.70 C13.23 1.70 13.80 6.80 7.00 11.90 Z%22 fill=%22%23e8b4a0%22 opacity=%221.00%22 transform=%22rotate%280 7.0 6.8%29%22 stroke=%22%23fff0e6%22 stroke-width=%22.7%22/%3E%3Cpath d=%22M4.2 4 C4.8 3 5.8 2.8 6.4 3.3%22 stroke=%22%23fff6ee%22 stroke-width=%22.8%22 fill=%22none%22 opacity=%22.9%22/%3E%3C/svg%3E") center / contain no-repeat; pointer-events: none; animation: vd-beat 1.5s ease-in-out infinite; }
+#list::-webkit-scrollbar-track { background: #14040b; }
+#list::-webkit-scrollbar-thumb { background: linear-gradient(90deg, #a8366a, #4a1230); border-color: #e8b4a0; }
+
+/* ---- animation (transform / opacity only, so it stays on the GPU; every layer sits behind text, video and controls) ---- */
+@keyframes vd-arrow-pl {
+  5.99% { opacity:0; transform:translate(-14vw,14.0vh) rotate(9deg); }
+  6.25% { opacity:.95; transform:translate(-6vw,14.6vh) rotate(9deg); }
+  9.25% { opacity:.95; transform:translate(104vw,29.4vh) rotate(9deg); }
+  9.50% { opacity:0; transform:translate(110vw,30.0vh) rotate(9deg); }
+  52.99% { opacity:0; transform:translate(-14vw,52.0vh) rotate(-7deg); }
+  53.25% { opacity:.95; transform:translate(-6vw,51.4vh) rotate(-7deg); }
+  56.25% { opacity:.95; transform:translate(104vw,38.6vh) rotate(-7deg); }
+  56.50% { opacity:0; transform:translate(110vw,38.0vh) rotate(-7deg); }
+  100%% { opacity:0; transform:translate(-14vw,0vh) rotate(0deg); }
+}
+@keyframes vd-arrow-deck {
+  17.99% { opacity:0; transform:translate(-14vw,6.0vh) rotate(8deg); }
+  18.25% { opacity:.95; transform:translate(-6vw,6.5vh) rotate(8deg); }
+  21.75% { opacity:.95; transform:translate(104vw,17.5vh) rotate(8deg); }
+  22.00% { opacity:0; transform:translate(110vw,18.0vh) rotate(8deg); }
+  65.99% { opacity:0; transform:translate(-14vw,20.0vh) rotate(-6deg); }
+  66.25% { opacity:.95; transform:translate(-6vw,19.5vh) rotate(-6deg); }
+  69.75% { opacity:.95; transform:translate(104vw,8.5vh) rotate(-6deg); }
+  70.00% { opacity:0; transform:translate(110vw,8.0vh) rotate(-6deg); }
+  100%% { opacity:0; transform:translate(-14vw,0vh) rotate(0deg); }
+}
+@keyframes vd-rise-a { 0% { transform: translate3d(0,0,0); } 25% { transform: translate3d(12px,-65px,0); } 50% { transform: translate3d(0,-130px,0); } 75% { transform: translate3d(-12px,-195px,0); } 100% { transform: translate3d(0,-260px,0); } }
+@keyframes vd-rise-b { 0% { transform: translate3d(0,0,0); } 25% { transform: translate3d(14px,-80px,0); } 50% { transform: translate3d(0,-160px,0); } 75% { transform: translate3d(-14px,-240px,0); } 100% { transform: translate3d(0,-320px,0); } }
+@keyframes vd-fall-a { 0% { transform: translate3d(0,0,0); } 50% { transform: translate3d(26px,110px,0); } 100% { transform: translate3d(0,220px,0); } }
+@keyframes vd-fall-b { 0% { transform: translate3d(0,0,0); } 50% { transform: translate3d(-24px,100px,0); } 100% { transform: translate3d(0,200px,0); } }
+@keyframes vd-twinkle { from { opacity: .2; } to { opacity: 1; } }
+@keyframes vd-glow { from { opacity: .9; } to { opacity: 1; } }
+@keyframes vd-beat { 0%, 100% { transform: scale(1); } 12% { transform: scale(1.35); } 24% { transform: scale(1); } 36% { transform: scale(1.25); } 52% { transform: scale(1); } }
+@keyframes vd-bubbles { from { background-position: 0 0, 0 0, 0 0; } to { background-position: 0 0, 14px -14px, 0 0; } }
+@media (prefers-reduced-motion: reduce) {
+  .frame-tb .rule, .logo-dot, #deck::before, #deck::after, .deck-body::before, .transport::before, #clock, #plist::before, #plist::after, #tabs::before, #tabs::after, #list li.cur::before, .vol::-webkit-slider-runnable-track { animation: none; }
+  .transport::before, #tabs::before { opacity: 0; }
+}
+
+/* ---- menus, dialogs ---- */
+dialog, #ctx, #skinMenu, #popMenu, #dlMenu, #wmMenu, #eqPresets { border-color: #d9967f; }

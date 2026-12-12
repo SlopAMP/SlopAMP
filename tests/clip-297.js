@@ -305,7 +305,7 @@ const AUTO = `WEBVTT\nKind: captions\nLanguage: en\n\n00:00:00.500 --> 00:00:02.
   await ev(() => { clipMedia.currentTime = 4.5; }); await sleep(600);
   const st2 = await ev(() => !WM.$('#clipCapOv').classList.contains('hidden'));
   ok(st.shown && st.t === 'we left the city at midnight' && !st2, `the caption shows on the preview inside a join section (0:02), not outside them (0:04.5) (${JSON.stringify(st)}, ${st2})`);
-  // readable in all 10 skins: the caption lines, the join cards, the title card editor
+  // readable in every built-in skin: the caption lines, the join cards, the title card editor
   {
     const lum = (c) => { const p = c.match(/[\d.]+/g).map(Number); const f = (v) => { v /= 255; return v <= 0.03928 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4); }; return 0.2126 * f(p[0]) + 0.7152 * f(p[1]) + 0.0722 * f(p[2]); };
     const ratio = (a, b) => { const x = lum(a), y = lum(b); return (Math.max(x, y) + 0.05) / (Math.min(x, y) + 0.05); };
@@ -325,7 +325,7 @@ const AUTO = `WEBVTT\nKind: captions\nLanguage: en\n\n00:00:00.500 --> 00:00:02.
       for (const x of [...c1, ...c2]) { if (x.miss) { bad.push({ id, s: x.s, miss: true }); continue; } const r1 = ratio(x.fg, x.bg); if (r1 < (/cap-t|cj-l$|Count/.test(x.s) ? 3 : 4.5)) bad.push({ id, s: x.s, r: r1.toFixed(2) }); }
       if (id === 'pocket' || id === 'chrome') await cwin.screenshot({ path: `${O}/skin-${id}-join.png` });
     }
-    ok(!bad.length, `Captions, Join and the title card editor are readable in all 10 skins ${JSON.stringify(bad)}`);
+    ok(!bad.length, `Captions, Join and the title card editor are readable in every built-in skin ${JSON.stringify(bad)}`);
     await ev(() => { tcClose(); WM.skins.apply('classic'); }); await sleep(300);
   }
   ok(errs.length === 0, `no errors in the windows (${errs.slice(0, 3).join(' | ')})`);

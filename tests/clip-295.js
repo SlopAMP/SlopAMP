@@ -181,7 +181,7 @@ const vOf = (f) => probe(f).streams.find(s => s.codec_type === 'video');
   ok(perf.counted === 6000 + perf.base && perf.same && perf.n === 2000 && perf.gif < 1500, `6,000 more rows: counted once, GIFs filter in ${perf.gif} ms (all: ${perf.all} ms) ${JSON.stringify(perf)}`);
   await ev(() => WM.$('#dlmDlg').close());
 
-  // ================= 7b. readable in all 10 skins: Convert's cards and chips, the For X bar (fixed amber on dark), the quick filters
+  // ================= 7b. readable in every built-in skin: Convert's cards and chips, the For X bar (fixed amber on dark), the quick filters
   await ev((f) => clipOpen(f, { kind: 'mp4' }), LONG); await sleep(1200);
   await ev(() => WM.$('#clipTabs [data-t=convert]').click()); await btn('#clipCvPreset', 'p', 'forx'); await sleep(300);
   await ev(() => openDownloadsManager('all')); await sleep(800);
@@ -199,7 +199,7 @@ const vOf = (f) => probe(f).streams.find(s => s.codec_type === 'video');
     for (const x of c) { if (x.miss) { bad.push({ id, s: x.s, miss: true }); continue; } const r1 = ratio(x.fg, x.bg); if (r1 < (/span|:not\(\.on\)/.test(x.s) ? 3 : 4.5)) bad.push({ id, s: x.s, r: r1.toFixed(2) }); }
     if (id === 'pocket' || id === 'chrome') await cwin.screenshot({ path: `${O}/skin-${id}-convert.png` });
   }
-  ok(!bad.length, `Convert, the For X bar and the quick filters are readable in all 10 skins ${JSON.stringify(bad)}`);
+  ok(!bad.length, `Convert, the For X bar and the quick filters are readable in every built-in skin ${JSON.stringify(bad)}`);
   await ev(() => { WM.skins.apply('classic'); WM.$('#dlmDlg').close(); }); await sleep(300);
 
   // ================= 8. remembered after a restart: the account, the preset, the quick filter

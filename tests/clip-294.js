@@ -3,7 +3,7 @@
 // greyed when too long, the last one remembered), Shape (9:16 box: drag, resize, Left, as filmed / upscaled), Sound
 // (even out = two-pass loudnorm, volume, fades for MP4 too; sound-only keeps a Fast cut's picture copied), Speed (0.5×–2×,
 // pitch kept), GIF (480 / 15 fps / loops, a 1 s test estimate, 15 MB / 5 MB notes, Downloads\SlopAMP\gifs, the Library's
-// GIFs chip), tools reset per file, the preset and GIF settings remembered after a restart, readable in all 10 skins,
+// GIFs chip), tools reset per file, the preset and GIF settings remembered after a restart, readable in every built-in skin,
 // and the old paths unchanged (Fast cut copies, MP3 same quality copies, SHOTS).
 // Run (Linux, xvfb): SLOPAMP_ELECTRON=… SLOPAMP_APP=… xvfb-run -a node tests/clip-294.js
 'use strict';
@@ -203,7 +203,7 @@ const lufs = (f) => { const e = require('child_process').spawnSync(FF, ['-hide_b
   const dw = await docWin(app, 'host-dialog'); if (dw) await dw.screenshot({ path: `${O}/9-library-gifs.png` });
   await ev(() => WM.$('#dlmDlg').close()); await sleep(300);
 
-  // ================= 10. readable in all 10 skins (GD: the picture overlays are white / black in every skin)
+  // ================= 10. readable in every built-in skin (GD: the picture overlays are white / black in every skin)
   await ev((f) => clipOpen(f, { kind: 'mp4' }), V); await sleep(1200);
   await ev(() => { WM.$('#clipTabs [data-t=shape]').click(); }); await btn('#clipRatio', 'r', '9:16'); await sleep(200);
   const lum = (c) => { const p = c.match(/[\d.]+/g).map(Number); const f = (v) => { v /= 255; return v <= 0.03928 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4); }; return 0.2126 * f(p[0]) + 0.7152 * f(p[1]) + 0.0722 * f(p[2]); };
@@ -220,7 +220,7 @@ const lufs = (f) => { const e = require('child_process').spawnSync(FF, ['-hide_b
     for (const x of c) { if (x.miss) { bad.push({ id, s: x.s, miss: true }); continue; } const r1 = ratio(x.fg, x.bg); if (r1 < (x.s === '.clip-out' || x.s === '#clipShapeNote' ? 3 : 4.5)) bad.push({ id, s: x.s, r: r1.toFixed(2) }); }
     await cwin.screenshot({ path: `${O}/skin-${id}.png` });
   }
-  ok(!bad.length, `CLIP's tabs, chips, labels and output line are readable in all 10 skins ${JSON.stringify(bad)}`);
+  ok(!bad.length, `CLIP's tabs, chips, labels and output line are readable in every built-in skin ${JSON.stringify(bad)}`);
   await ev(() => WM.skins.apply('classic')); await sleep(300);
 
   // ================= 11. remembered after a restart: the preset and the GIF settings (not the tools)

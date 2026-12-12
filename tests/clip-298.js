@@ -304,7 +304,7 @@ const vsize = (f) => { const r = execFileSync(FP, ['-v', 'error', '-select_strea
   ok(st.tab === 'sound' && st.mode === 'replace' && st.kind === 'mp4' && st.in === 0 && st.out === 12 && !st.file, `…which opens CLIP on the whole video with the Sound tab ready: ${JSON.stringify(st)}`);
   await (await cw()).screenshot({ path: `${O}/4-change-sound.png` });
 
-  // readable in all 10 skins
+  // readable in every built-in skin
   {
     await ev((s) => nsPick(s), SONG); await sleep(500);
     const lum = (c) => { const p = c.match(/[\d.]+/g).map(Number); const fx = (v) => { v /= 255; return v <= 0.03928 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4); }; return 0.2126 * fx(p[0]) + 0.7152 * fx(p[1]) + 0.0722 * fx(p[2]); };
@@ -324,7 +324,7 @@ const vsize = (f) => { const r = execFileSync(FP, ['-v', 'error', '-select_strea
       for (const x of [...c, ...c2]) { if (x.miss) { bad.push({ id, s: x.s, miss: true }); continue; } const r1 = ratio(x.fg, x.bg); if (r1 < (/Lab|Msg|not\(\.on\)/.test(x.s) ? 3 : 4.5)) bad.push({ id, s: x.s, r: r1.toFixed(2) }); }
       if (id === 'pocket' || id === 'chrome') await w.screenshot({ path: `${O}/skin-${id}-298.png` });
     }
-    ok(!bad.length, `the new controls are readable in all 10 skins ${JSON.stringify(bad)}`);
+    ok(!bad.length, `the new controls are readable in every built-in skin ${JSON.stringify(bad)}`);
     await ev(() => WM.skins.apply('classic')); await sleep(300);
   }
   ok(errs.length === 0, `no errors in the windows (${errs.slice(0, 3).join(' | ')})`);

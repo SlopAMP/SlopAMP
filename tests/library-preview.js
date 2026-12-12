@@ -122,7 +122,8 @@ const N_BIG = +(process.env.N_BIG || 1000);
   await ev(() => P.skinSave({ name: 'Hot Pink', from: 'classic', base: 'classic', baseName: 'SlopAMP Classic', vars: { '--green': '#ff509f' }, sw: ['#2b2e3a', '#3b3f50', '#000000', '#ff509f', '#000000', '#ff7ab8'], slug: null }));
   await lib('skins'); await ev(() => sklRefresh()); await view('preview'); await sleep(400);
   const sk = await ev(() => ({ n: WM.$$('#sklList .skl-tile').length, on: WM.$$('#sklList .skl-tile .skt-on').length, onId: WM.$('#sklList .skt-on').closest('.skl-tile').dataset.id }));
-  ok(sk.n === 11 && sk.on === 1 && sk.onId === 'classic', 'SKINS: 11 skin tiles, ✓ ON on Classic ' + JSON.stringify(sk));
+  const nTiles = await ev(() => WM.skins.list.length + 1);   // the built-ins and Hot Pink
+  ok(sk.n === nTiles && sk.on === 1 && sk.onId === 'classic', `SKINS: ${nTiles} skin tiles (the built-ins and yours), ✓ ON on Classic ` + JSON.stringify(sk));
   await (await dw()).screenshot({ path: `${O}/skins.png` });
   { const sw = await dw(); const rb = await ev(() => { const r = WM.$('#sklList .skl-tile[data-id="red"] .skt-pv').getBoundingClientRect(); return { x: r.left + 12, y: r.top + 12 }; }); await sw.mouse.dblclick(rb.x, rb.y); await sleep(800); }
   ok((await ev(() => WM.skins.current)) === 'red', 'double-click a skin tile puts it on');
@@ -173,11 +174,12 @@ const N_BIG = +(process.env.N_BIG || 1000);
   const bad = [];
   for (const id of await ev(() => WM.skins.list.map(s => s.id))) {
     await ev((id) => WM.skins.apply(id), id); await sleep(900); await pl.waitForFunction((id) => document.body.classList.contains('skin-' + id), id);
-    const c = await pl.evaluate(() => [...document.querySelectorAll('#tabStrip .ptab:not(.on)')].map(el => { const bg = getComputedStyle(el).backgroundColor, nm = getComputedStyle(el.querySelector('.nm')).color, ct = el.querySelector('.ct'); return { t: el.querySelector('.nm').textContent, bg, nm, ct: getComputedStyle(ct).display === 'none' ? null : getComputedStyle(ct).color }; }));
-    for (const x of c) { const r1 = ratio(x.nm, x.bg), r2 = x.ct ? ratio(x.ct, x.bg) : 99; if (r1 < 4.5 || r2 < 3) bad.push({ id, t: x.t, name: r1.toFixed(2), count: r2.toFixed(2) }); }
+    const c = await pl.evaluate(() => [...document.querySelectorAll('#tabStrip .ptab:not(.on)')].map(el => { const cs = getComputedStyle(el), stops = cs.backgroundImage.match(/rgba?\([^)]*\)/g), bg = stops && /rgba\(\d+, \d+, \d+, 0\)|transparent/.test(cs.backgroundColor) ? stops : [cs.backgroundColor], nm = getComputedStyle(el.querySelector('.nm')).color, ct = el.querySelector('.ct'); return { t: el.querySelector('.nm').textContent, bg, nm, ct: getComputedStyle(ct).display === 'none' ? null : getComputedStyle(ct).color }; }));
+    // 4.0.0: a gradient tab (the light Seasonal skins) is checked against each of its colours
+    for (const x of c) { const r1 = Math.min(...x.bg.map(g => ratio(x.nm, g))), r2 = x.ct ? Math.min(...x.bg.map(g => ratio(x.ct, g))) : 99; if (r1 < 4.5 || r2 < 3) bad.push({ id, t: x.t, name: r1.toFixed(2), count: r2.toFixed(2) }); }
     if (id === 'chrome' || id === 'pocket') await pl.screenshot({ path: `${O}/tabs-${id}.png`, clip: { x: 0, y: 0, width: 300, height: 70 } });
   }
-  ok(!bad.length, 'inactive tab names ≥ 4.5:1 and counts ≥ 3:1 in all 10 skins ' + JSON.stringify(bad));
+  ok(!bad.length, 'inactive tab names ≥ 4.5:1 and counts ≥ 3:1 in every built-in skin ' + JSON.stringify(bad));
   await ev(() => WM.skins.apply('classic')); await sleep(300);
   // ================= remembered after a restart
   await ev(() => saveNow()); await sleep(600); await app.close();
