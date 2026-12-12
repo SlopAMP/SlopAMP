@@ -51,7 +51,8 @@ SOURCES=(
   "libass|libass-0.17.5.tar.xz|https://github.com/libass/libass/releases/download/0.17.5/libass-0.17.5.tar.xz|2dca25c0e0c837ddf00b52011b3f82cac1e4ddd3ad018227806b0c2288864acc|COPYING"
   "dav1d|dav1d-1.5.5.tar.gz|git+https://code.videolan.org/videolan/dav1d.git|6c7bee685677fd997a431302be4fea8ea4017606|COPYING"
 )
-# name | patch in build/mac/patches/: the only changes made to any source (applied after unpacking, listed in SOURCES.txt)
+# name | patch in build/mac/patches/: the only changes made to any source (applied after unpacking, listed in SOURCES.txt).
+# It may be empty: every loop over it is written ${PATCHES[@]+"${PATCHES[@]}"}, which macOS's bash 3.2 accepts under set -u.
 PATCHES=(
   "lame|lame-3.100-drop-lame_init_old.patch"
 )
@@ -62,7 +63,7 @@ for t in meson ninja pkg-config autoconf automake; do command -v "$t" >/dev/null
 sha() { shasum -a 256 "$1" | awk '{print $1}'; }
 row() { for r in "${SOURCES[@]}"; do [ "${r%%|*}" = "$1" ] && { echo "$r"; return; }; done; echo "no source named $1" >&2; exit 1; }
 field() { row "$1" | cut -d'|' -f"$2"; }
-patches() { local r; for r in "${PATCHES[@]}"; do [ "${r%%|*}" != "$1" ] || echo "${r#*|}"; done; }
+patches() { local r; for r in ${PATCHES[@]+"${PATCHES[@]}"}; do [ "${r%%|*}" != "$1" ] || echo "${r#*|}"; done; }
 # download <name>: the source file into $DL, checked, unless it's there already and right
 download() {
   local name file url pin lic i; IFS='|' read -r name file url pin lic <<< "$(row "$1")"
@@ -185,9 +186,11 @@ b_dav1d() {
   ninja -C build -j"$JOBS" && ninja -C build install
 }
 b_ffmpeg() {
-  local cross=(); [ "$ARCH" = "$(uname -m)" ] || cross=(--enable-cross-compile --target-os=darwin)
+  # (one array that's never empty: macOS's own bash 3.2 calls "${a[@]}" of an empty array unbound under set -u)
+  local cfg=(--prefix="$P" --arch="$ARCH" --cc="clang -arch $ARCH" --cxx="clang++ -arch $ARCH" --objcc="clang -arch $ARCH")
+  [ "$ARCH" = "$(uname -m)" ] || cfg+=(--enable-cross-compile --target-os=darwin)
   # GPL and non-free stay off (configure's default); --disable-autodetect: only what is listed here goes in
-  ./configure --prefix="$P" --arch="$ARCH" --cc="clang -arch $ARCH" --cxx="clang++ -arch $ARCH" --objcc="clang -arch $ARCH" "${cross[@]}" \
+  ./configure "${cfg[@]}" \
     --enable-version3 --disable-autodetect --pkg-config-flags=--static \
     --extra-cflags="-I$P/include -mmacosx-version-min=$MACOSX_DEPLOYMENT_TARGET" --extra-ldflags="-L$P/lib -mmacosx-version-min=$MACOSX_DEPLOYMENT_TARGET" \
     --enable-static --disable-shared --disable-doc --disable-debug --disable-ffplay \
@@ -253,7 +256,7 @@ for r in "${SOURCES[@]}"; do
   for l in $lic; do cp "$SRC/$name/$l" "$OUT/licenses/$name-$(basename "$l" | sed 's/\.[Tt][Xx][Tt]$//;s/\.md$//').txt"; done
 done
 { echo; echo "patches (build/mac/patches/):"
-  for r in "${PATCHES[@]}"; do
+  for r in ${PATCHES[@]+"${PATCHES[@]}"}; do
     p="${r#*|}"; echo "${r%%|*} | $p | SHA256 $(sha "$MC/patches/$p") | $(head -1 "$MC/patches/$p")"
   done; } >> "$LIST"
 { echo "FFmpeg $FFVER for macOS ($ARCH), built by build/mac/build-ffmpeg.sh, statically linked with the libraries below."
@@ -269,7 +272,7 @@ echo "$FFVER" > "$OUT/VERSION"
 ST="$W/mac-sources"; SN="SlopAMP-mac-sources"
 rm -rf "$ST"; mkdir -p "$ST/$SN/build/mac/patches" "$ST/$SN/vendor/mac-tools/downloads"
 cp "$MC/build-ffmpeg.sh" "$ST/$SN/build/mac/"
-for r in "${PATCHES[@]}"; do cp "$MC/patches/${r#*|}" "$ST/$SN/build/mac/patches/"; done
+for r in ${PATCHES[@]+"${PATCHES[@]}"}; do cp "$MC/patches/${r#*|}" "$ST/$SN/build/mac/patches/"; done
 for r in "${SOURCES[@]}"; do cp "$DL/$(echo "$r" | cut -d'|' -f2)" "$ST/$SN/vendor/mac-tools/downloads/"; done
 { echo "SlopAMP for macOS: the source of its FFmpeg (ffmpeg and ffprobe, LGPL v3 or later) and of every library linked"
   echo "into it. SlopAMP's own source is at https://github.com/SlopAMP/SlopAMP (MIT)."

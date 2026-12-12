@@ -49,6 +49,7 @@ jobs:
         run: |
           brew install nasm meson ninja pkgconf autoconf automake libtool
           sw_vers; uname -m; clang --version | head -1; git --version; python3 --version; node --version
+          echo "bash for the build scripts: $(command -v bash), $(bash -c 'echo $BASH_VERSION')"   # macOS's own is 3.2
 
       # Only what is slow to make again: the downloads, the built libraries (their stamps are in prefix/) and the
       # finished ffmpeg/ffprobe. Restored and saved as separate steps, so a later failure still keeps the FFmpeg build.
