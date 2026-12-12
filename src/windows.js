@@ -49,6 +49,7 @@ class WindowManager {
     this.shade = {};
     this.fitH = {};
     this.applied = {};              // id -> last bounds we set (to tell our moves from the user's)
+    this.fsMoving = false;          // macOS: the video window is going into or out of fullscreen (see fsChange)
     this.drag = null;
     this.mini = false;
     this.savedH = {};
@@ -241,8 +242,8 @@ class WindowManager {
       win.on('focus', () => this.dialogUp());
       if (this.layout.onTop) win.setAlwaysOnTop(true);
       if (id === 'video') {
-        win.on('enter-full-screen', () => this.toRenderer('fullscreen', true));
-        win.on('leave-full-screen', () => { this.toRenderer('fullscreen', false); setTimeout(() => this.apply('video'), 50); });
+        win.on('enter-full-screen', () => { this.fsMoving = false; this.toRenderer('fullscreen', true); });
+        win.on('leave-full-screen', () => { this.toRenderer('fullscreen', false); setTimeout(() => { this.fsMoving = false; this.apply('video'); }, 50); });
       }
     }
   }
@@ -268,6 +269,7 @@ class WindowManager {
     win.on('will-resize', () => { userResize = true; });       // only for real user resizes (Windows/macOS)
     const onChange = () => {
       if (busy || this.drag || win.isDestroyed() || win.isFullScreen() || win.isMinimized() || !win.isVisible()) return;
+      if (id === 'video' && this.fsMoving) return;      // macOS moving it into or out of fullscreen, not the user
       const nb = win.getBounds(), a = this.applied[id];
       if (a && Math.abs(nb.x - a.x) <= 1 && Math.abs(nb.y - a.y) <= 1 && Math.abs(nb.width - a.w) <= 1 && Math.abs(nb.height - a.h) <= 1) return;
       busy = true;
@@ -389,7 +391,7 @@ class WindowManager {
         if (this.onPanel) this.onPanel(id, true);
       } else if (!vis && wasShown) {
         this.visible[id] = false;
-        if (win.isFullScreen()) win.setFullScreen(false);
+        if (win.isFullScreen()) this.fsChange(win, false);
         if (this.onPanel) this.onPanel(id, false);
         win.hide();
         if (id === 'ytweb') this.undockYt();
@@ -834,9 +836,21 @@ class WindowManager {
     const next = on === undefined || on === null ? !v.isFullScreen() : !!on;
     if (next && !v.isVisible()) { this.visible.video = true; this.apply('video'); v.show(); }
     if (next) v.setResizable(true);       // fullscreen needs a resizable window; apply() turns it off again
-    v.setFullScreen(next);
+    this.fsChange(v, next);
     if (next) v.focus();
     return next;
+  }
+  // macOS reports the window as not fullscreen while it's still moving it out (and moves it on its own, to a frame of
+  // its choosing, before leave-full-screen). watch() would take that for the user's move and save it as the video
+  // window's place, so on macOS it's ignored from the request until apply() has put the window back (leave-full-screen)
+  // or it's fullscreen (enter-full-screen). If macOS never answers, the window is watched again after 10 s.
+  fsChange(v, on) {
+    if (this.mac && on !== v.isFullScreen()) {
+      this.fsMoving = true;
+      clearTimeout(this.fsMovingT);
+      this.fsMovingT = setTimeout(() => { this.fsMoving = false; }, 10000);
+    }
+    v.setFullScreen(on);
   }
   isFullscreen() { const v = this.wins.get('video'); return !!(v && !v.isDestroyed() && v.isFullScreen()); }
   closeAll() {

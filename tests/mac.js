@@ -138,59 +138,44 @@ const done = () => { console.log(fails.length ? `\n${fails.length} FAILED` : '\n
     const back = await until(async () => { const x = await bounds(); return (await main(() => !global.__slopamp.sys.inTray && !global.__slopamp.sys.tray)) && x.main.vis && x.video.vis && x.playlist.vis; });
     ok(!!inTray && !!back, `in the menu bar every window is hidden; ${how === 'fromTray' ? 'Show SlopAMP' : 'a click on the Dock icon'} brings them back`);
   }
-  // fullscreen (a Space of its own) and back to where the video window was
+  // fullscreen (a Space of its own) and back to where the video window was, without that becoming a layout change.
+  // On macOS the window is moved by the system on the way out, before leave-full-screen (windows.js fsChange).
   b = await bounds();
-  const vstate = () => main(({ BrowserWindow }) => {
-    const v = global.__slopamp.wm.wins.get('video'), f = BrowserWindow.getFocusedWindow();
-    return { fullscreenable: v.isFullScreenable(), resizable: v.isResizable(), visible: v.isVisible(), focused: v.isFocused(),
-      onTop: v.isAlwaysOnTop(), simple: v.isSimpleFullScreen(), keyWindow: f ? [...global.__slopamp.wm.wins].find(([, w]) => w === f)?.[0] || 'other' : null, events: global.__fsEvents };
-  });
-  // A timeline (ms since the request) of the video window's events, the app's activation, and every call SlopAMP's
-  // own code makes on the window, with where it came from: tells a slow start from a window bounced back out
+  const placeOf = () => main(() => { const wm = global.__slopamp.wm, r = wm.rect('video'); return { window: wm.wins.get('video').getBounds(), model: { x: r.x, y: r.y, width: r.w, height: r.h }, preset: wm.layout.preset }; });
+  const placeBefore = await placeOf();
+  // a timeline of the video window's events (ms since the request), printed only if a check below fails
   await main(({ app }) => {
-    const v = global.__slopamp.wm.wins.get('video'), log = global.__fsLog = []; global.__fsEvents = [];
-    let t0 = Date.now(); global.__fsStart = () => { t0 = Date.now(); log.length = 0; };
-    const note = global.__fsNote = (what) => { if (log.length < 150) log.push(`${Date.now() - t0}ms ${what}`); };
-    for (const e of ['enter-full-screen', 'leave-full-screen']) v.on(e, () => { global.__fsEvents.push(e); note(e); });
-    for (const e of ['focus', 'blur', 'show', 'hide']) v.on(e, () => note(`video ${e}`));
-    for (const e of ['move', 'resize']) v.on(e, () => { const r = v.getBounds(); note(`video ${e} ${r.x},${r.y} ${r.width}x${r.height}`); });
+    const v = global.__slopamp.wm.wins.get('video'), log = global.__fsLog = []; let t0 = Date.now();
+    global.__fsStart = () => { t0 = Date.now(); log.length = 0; };
+    const note = (what) => { if (log.length < 100) log.push(`${Date.now() - t0}ms ${what}`); };
+    for (const e of ['enter-full-screen', 'leave-full-screen', 'show', 'hide', 'focus', 'blur']) v.on(e, () => note(e));
+    for (const e of ['move', 'resize']) v.on(e, () => { const r = v.getBounds(); note(`${e} ${r.x},${r.y} ${r.width}x${r.height}`); });
     for (const e of ['did-become-active', 'did-resign-active']) app.on(e, () => note(e));
-    // the other windows too: bringing one of them forward (macRaise) could take macOS back to their Space
-    for (const [id, w] of global.__slopamp.wm.wins) if (w !== v && !w.isDestroyed()) for (const m of ['moveTop', 'show', 'showInactive', 'focus']) {
-      const f = w[m].bind(w);
-      w[m] = (...a) => { note(`${id}.${m}() <- ${((new Error().stack || '').split('\n')[2] || '').trim().replace(/^at /, '')}`); return f(...a); };
-    }
-    for (const m of ['setFullScreen', 'setResizable', 'setBounds', 'hide', 'showInactive', 'show', 'focus', 'moveTop', 'setAlwaysOnTop']) {
-      const f = v[m].bind(v);
-      v[m] = (...a) => { note(`video.${m}(${a.map(x => JSON.stringify(x)).join(', ')}) <- ${((new Error().stack || '').split('\n')[2] || '').trim().replace(/^at /, '')}`); return f(...a); };
-    }
   });
-  const before = await vstate();
   await main(() => { global.__fsStart(); global.__slopamp.wm.setFullscreen(true); });
-  // watch for 20 s (not just the 8 s the check allows), so a slow start is measured instead of cut off
-  const tReq = Date.now(); let tIn = null, tOut = null;
+  const tReq = Date.now(); let tIn = null, tOut = null;          // watched for 20 s, so a slow start is measured
   while (Date.now() - tReq < 20000 && tOut === null) {
     const fs = (await bounds()).video.fs;
     if (fs && tIn === null) tIn = Date.now() - tReq;
     if (!fs && tIn !== null) tOut = Date.now() - tReq;
-    if (tIn !== null && Date.now() - tReq > tIn + 1200) break;      // in, and stayed in for 1.2 s
+    if (tIn !== null && Date.now() - tReq > tIn + 1200) break;     // in, and stayed in for 1.2 s
     await sleep(50);
   }
-  const full = tIn !== null && tIn <= 8000 && tOut === null;
-  if (tIn !== null && tOut === null) { await main(() => global.__fsNote('the test asks to leave')); await main(() => global.__slopamp.wm.setFullscreen(false)); }
-  const unfull = await until(async () => { const x = await bounds(); return !x.video.fs && x.video.width === b.video.width && x.video.x === b.video.x && x.video.y === b.video.y; }, 8000);
-  // where it ended up, where SlopAMP's model wants it, and what apply() last set (a move after that isn't SlopAMP's)
-  const place = await main(() => { const wm = global.__slopamp.wm, v = wm.wins.get('video'), r = wm.rect('video'); return { window: v.getBounds(), model: { x: r.x, y: r.y, width: r.w, height: r.h }, applied: wm.applied.video, preset: wm.layout.preset }; });
-  const timeline = `${(await main(() => global.__fsLog)).join(' | ')}; before ${JSON.stringify(b.video)}, after ${JSON.stringify(place)}`;
-  if (full && unfull) ok(true, `the video window goes fullscreen (in ${tIn} ms) and comes back to its place`);
+  if (tIn !== null && tOut === null) await main(() => global.__slopamp.wm.setFullscreen(false));
+  const sameAs = (p, q) => p.x === q.x && p.y === q.y && p.width === q.width && p.height === q.height;
+  const unfull = await until(async () => { const x = await bounds(); return !x.video.fs && sameAs(x.video, b.video); }, 8000);
+  await sleep(300);                                                // (a late system move would show up here)
+  const placeAfter = await placeOf();
+  const kept = unfull && sameAs(placeAfter.window, b.video) && sameAs(placeAfter.model, placeBefore.model) && placeAfter.preset === placeBefore.preset;
+  const timeline = `${(await main(() => global.__fsLog)).join(' | ')}; before ${JSON.stringify(placeBefore)}, after ${JSON.stringify(placeAfter)}`;
+  if (tIn !== null && tIn <= 8000 && tOut === null && kept) ok(true, `the video window goes fullscreen (in ${tIn} ms) and comes back to its place, the layout unchanged`);
   else if (tIn !== null) ok(false, tOut !== null ? `the video window goes fullscreen and stays: it left again by itself, in at ${tIn} ms, out at ${tOut} ms (${timeline})`
     : tIn > 8000 ? `the video window goes fullscreen within 8 s: it took ${tIn} ms (${timeline})`
-    : `the video window comes back to its place after fullscreen (in at ${tIn} ms; ${timeline})`);
+    : `the video window comes back to its place after fullscreen, the layout unchanged (in at ${tIn} ms; ${timeline})`);
   else {
-    // Tell a SlopAMP bug from a machine that can't (CI): the same request on a plain new window, as SlopAMP is now
-    // and then with SlopAMP made the active app (the tray / Dock round trip above brings it back without a real click,
-    // and macOS starts no fullscreen Space for an app that isn't active)
-    const after = await vstate();
+    // It never went fullscreen. Tell a SlopAMP bug from a machine that can't (CI): the same request on a plain new
+    // window, as SlopAMP is now and then with SlopAMP made the active app (macOS starts no fullscreen Space for an
+    // app that isn't active)
     const control = (steal) => main(async ({ app, BrowserWindow }, steal) => {
       if (steal) app.focus({ steal: true });
       const w = new BrowserWindow({ width: 400, height: 300, show: true });
@@ -207,11 +192,11 @@ const done = () => { console.log(fails.length ? `\n${fails.length} FAILED` : '\n
       await main(() => global.__slopamp.wm.setFullscreen(false));
       await until(async () => !(await bounds()).video.fs, 8000);
     }
-    const why = `before ${JSON.stringify(before)}, after ${JSON.stringify(after)}, timeline ${timeline}; a plain window: ${plain ? 'goes fullscreen' : 'doesn\'t'}, `
-      + `with SlopAMP active: ${plainActive ? 'goes fullscreen' : 'doesn\'t'}; SlopAMP's video window then: ${plain ? '-' : again ? 'goes fullscreen' : 'doesn\'t'}`;
+    const why = `a plain window: ${plain ? 'goes fullscreen' : 'doesn\'t'}, with SlopAMP active: ${plainActive ? 'goes fullscreen' : 'doesn\'t'}; `
+      + `SlopAMP's video window then: ${plain ? '-' : again ? 'goes fullscreen' : 'doesn\'t'}; ${timeline}`;
     if (!plain && !plainActive && process.env.CI) console.log(`skip the video window goes fullscreen: this machine starts no fullscreen Space at all (${why})`);
     else if (!plain && plainActive && again) console.log(`note the video window goes fullscreen, once SlopAMP is the active app (the test's tray round trip leaves it inactive; a user's click makes it active) (${why})`);
-    else ok(false, `the video window goes fullscreen and comes back to its place (${JSON.stringify((await bounds()).video)}; ${why})`);
+    else ok(false, `the video window goes fullscreen (${why})`);
   }
 
   ok(!errs.length, `no errors in the windows ${JSON.stringify(errs.slice(0, 3))}`);
