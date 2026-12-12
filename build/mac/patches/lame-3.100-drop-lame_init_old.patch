@@ -1,0 +1,11 @@
+LAME 3.100: drop lame_init_old from the exported symbol list, so the static library links on macOS.
+lame_init_old is listed in include/libmp3lame.sym but no longer exists in the library; Apple's linker refuses a
+symbol list that names a missing symbol. Only this one line changes. Applied by build/mac/build-ffmpeg.sh.
+--- a/include/libmp3lame.sym
++++ b/include/libmp3lame.sym
+@@ -1,5 +1,4 @@
+ lame_init
+-lame_init_old
+ lame_set_num_samples
+ lame_get_num_samples
+ lame_set_in_samplerate

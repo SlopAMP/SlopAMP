@@ -7,7 +7,7 @@ linux (3.2.0): THIRD_PARTY_NOTICES in Linux file names and paths, the AppImage r
 mac: THIRD_PARTY_NOTICES in the .app's paths; FFmpeg is SlopAMP's own build there (build/mac/build-ffmpeg.sh), so
 <ffmpeg_dir> is its output folder: the libraries' licenses and SOURCES.txt go into licenses/ffmpeg-libs.
 """
-import html, os, re, shutil, sys
+import html, json, os, re, shutil, sys
 
 root, edir, fdir, out_r, out_l, ever, fver, fcommit = sys.argv[1:9]
 yver = sys.argv[9] if len(sys.argv) > 9 else 'bundled'
@@ -54,6 +54,7 @@ if plat == 'linux':
     notices = linux_notices(notices)
 
 def mac_notices(n):
+    mac_ver = json.load(open(os.path.join(root, 'package.json'), encoding='utf-8'))['version']
     lines = n.split('\n')
     k = next(i for i, l in enumerate(lines) if l.startswith('| Libraries statically linked into the FFmpeg DLLs'))
     lines[k] = ('| Libraries statically linked into `ffmpeg` and `ffprobe`: LAME (LGPL-2.0-or-later), Opus (BSD-3-Clause), libvpx (BSD-3-Clause), '
@@ -70,11 +71,15 @@ def mac_notices(n):
   the FFmpeg-Builds project: <https://github.com/BtbN/FFmpeg-Builds>.
   That project contains the exact build scripts and the versions of every
   library that is linked in.''',
-         '''* The FFmpeg programs are an **LGPL** build (`--enable-version3`, without GPL
-  or non-free parts) made from unmodified sources by `build/mac/build-ffmpeg.sh`
-  in SlopAMP's source: <https://github.com/SlopAMP/SlopAMP>. That script is the
-  exact build recipe; `licenses/ffmpeg-libs/SOURCES.txt` lists where FFmpeg's
-  source and each linked library's source came from, with their SHA256.'''),
+         f'''* The FFmpeg programs are an **LGPL** build (`--enable-version3`, without GPL
+  or non-free parts) made by `build/mac/build-ffmpeg.sh` in SlopAMP's source:
+  <https://github.com/SlopAMP/SlopAMP>. That script is the exact build recipe.
+  The sources are unmodified except for the named patch listed in
+  `licenses/ffmpeg-libs/SOURCES.txt` (it removes one line from LAME's list of
+  exported symbols so that LAME links on macOS). SOURCES.txt also lists where
+  FFmpeg's source and each linked library's source came from, pinned by SHA256
+  or git commit. All of these sources, the patch and the build script are
+  published with each Mac release as `SlopAMP-{mac_ver}-mac-sources.tar`.'''),
         ('* You may replace the bundled FFmpeg files in `resources\\ffmpeg\\` with your\n  own compatible build. SlopAMP will use whatever FFmpeg it finds there.',
          '* You may replace the bundled FFmpeg files in `Contents/Resources/ffmpeg/` with\n  your own compatible build. SlopAMP will use whatever FFmpeg it finds there.\n'
          '  (A changed app has to be signed again before macOS runs it:\n  `codesign --force --deep --sign - SlopAMP.app`.)'),

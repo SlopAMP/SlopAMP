@@ -23,7 +23,7 @@ FA="$([ "$A" = arm64 ] && echo arm64 || echo x86_64)"
 EL="$TOOLS/electron-darwin-$A"
 FF="$TOOLS/ffmpeg-darwin-$FA"
 YT="$TOOLS/ytdlp/yt-dlp_macos"
-for f in "$EL/Electron.app" "$FF/ffmpeg" "$FF/ffprobe" "$FF/SOURCES.txt" "$YT"; do [ -e "$f" ] || { echo "missing $f: run ARCH=$A bash build/fetch-mac-tools.sh"; exit 1; }; done
+for f in "$EL/Electron.app" "$FF/ffmpeg" "$FF/ffprobe" "$FF/SOURCES.txt" "$TOOLS/mac-sources.tar" "$YT"; do [ -e "$f" ] || { echo "missing $f: run ARCH=$A bash build/fetch-mac-tools.sh"; exit 1; }; done
 VER="$(node -p "require('$ROOT/package.json').version")"
 EVER="$(cat "$EL/version")"
 FFVER="$(cat "$FF/VERSION")"
@@ -34,6 +34,7 @@ STAGE="$OUT/SlopAMP-mac-$A"
 APP="$STAGE/SlopAMP.app"
 C="$APP/Contents"
 DMG="SlopAMP-$VER-mac-$A.dmg"               # the name updater.js looks for in a release
+SRCTAR="SlopAMP-$VER-mac-sources.tar"       # FFmpeg's and its libraries' sources (the same file for both kinds of Mac)
 
 echo "SlopAMP $VER (macOS $A) | Electron $EVER | FFmpeg $FFVER | yt-dlp $YTVER"
 [ "$(node -p "require('$ROOT/package.json').desktopName")" = "$ID.desktop" ] || { echo "package.json desktopName must be $ID.desktop"; exit 1; }
@@ -67,6 +68,9 @@ def main(p):
     # SlopAMP uses no camera, microphone or Bluetooth: Electron's ready-made permission texts go
     for k in ('NSCameraUsageDescription', 'NSMicrophoneUsageDescription', 'NSBluetoothAlwaysUsageDescription', 'NSBluetoothPeripheralUsageDescription', 'NSAudioCaptureUsageDescription'):
         p.pop(k, None)
+    # the downloads go to ~/Downloads/SlopAMP: macOS asks once, with this reason
+    p['NSDownloadsFolderUsageDescription'] = ('SlopAMP keeps your downloads, clips, screenshots, playlists and skins in a '
+                                              'SlopAMP folder inside Downloads.')
     # "Open With" for songs, videos and playlists; never the default by itself (Alternate), like the .deb's menu entry
     p['CFBundleDocumentTypes'] = [
         dict(CFBundleTypeName='Media file', CFBundleTypeRole='Viewer', LSHandlerRank='Alternate', CFBundleTypeExtensions=media),
@@ -128,11 +132,15 @@ if [ "$SIGN" = "-" ]; then
   codesign --force --deep --sign - "$APP" 2>&1 | grep -v "replacing existing signature" || true
 else
   echo "signing: $SIGN (hardened runtime)"
-  OPTS=(--force --timestamp --options runtime --entitlements "$MC/entitlements.plist" --sign "$SIGN")
-  codesign "${OPTS[@]}" "$C/Resources/ffmpeg/ffmpeg" "$C/Resources/ffmpeg/ffprobe" "$C/Resources/ytdlp/yt-dlp"
+  # Entitlements only where they're needed: JIT for the app's program and its helpers (V8), library validation off for
+  # yt-dlp alone (it loads the Python libraries it unpacks); ffmpeg, ffprobe, the dylibs and frameworks get none.
+  OPTS=(--force --timestamp --options runtime --sign "$SIGN")
+  codesign "${OPTS[@]}" "$C/Resources/ffmpeg/ffmpeg" "$C/Resources/ffmpeg/ffprobe"
+  codesign "${OPTS[@]}" --entitlements "$MC/entitlements-ytdlp.plist" "$C/Resources/ytdlp/yt-dlp"
   find "$C/Frameworks" -type f \( -name '*.dylib' -o -perm +111 \) ! -path '*/Contents/MacOS/*' -print0 | xargs -0 codesign "${OPTS[@]}"
-  for b in "$C/Frameworks"/*.framework "$C/Frameworks"/*.app; do codesign "${OPTS[@]}" "$b"; done
-  codesign "${OPTS[@]}" "$APP"
+  for b in "$C/Frameworks"/*.framework; do codesign "${OPTS[@]}" "$b"; done
+  for b in "$C/Frameworks"/*.app; do codesign "${OPTS[@]}" --entitlements "$MC/entitlements.plist" "$b"; done
+  codesign "${OPTS[@]}" --entitlements "$MC/entitlements.plist" "$APP"
 fi
 codesign --verify --deep --strict "$APP" || { echo "the app's signature doesn't verify"; exit 1; }
 # the bundled programs must still run from inside the signed app
@@ -144,7 +152,13 @@ ditto "$APP" "$DROOT/SlopAMP.app"
 ln -s /Applications "$DROOT/Applications"
 cp "$STAGE/README.txt" "$DROOT/README.txt"
 rm -f "$OUT/$DMG"
-hdiutil create -quiet -volname "SlopAMP $VER" -srcfolder "$DROOT" -fs HFS+ -format UDZO -imagekey zlib-level=9 "$OUT/$DMG"
+# hdiutil now and then fails with "Resource busy" (Spotlight or another mount still holding the folder; common on CI
+# machines): try again a few times before giving up
+for i in 1 2 3 4 5; do
+  if hdiutil create -quiet -volname "SlopAMP $VER" -srcfolder "$DROOT" -fs HFS+ -format UDZO -imagekey zlib-level=9 "$OUT/$DMG"; then break; fi
+  [ "$i" = 5 ] && { echo "hdiutil create failed 5 times"; exit 1; }
+  echo "hdiutil create failed (try $i of 5), trying again"; rm -f "$OUT/$DMG"; sleep $((i * 5))
+done
 rm -rf "$DROOT"
 if [ "$SIGN" != "-" ]; then
   codesign --force --timestamp --sign "$SIGN" "$OUT/$DMG"
@@ -154,7 +168,10 @@ if [ "$SIGN" != "-" ]; then
   else echo "not notarized (set NOTARY_PROFILE): macOS will still ask before opening it"; fi
 fi
 
-ls -la "$OUT/$DMG"
+# the sources of FFmpeg and its libraries (LGPL), for the release next to the .dmg (build/mac/build-ffmpeg.sh made it)
+cp "$TOOLS/mac-sources.tar" "$OUT/$SRCTAR"
+
+ls -la "$OUT/$DMG" "$OUT/$SRCTAR"
 echo
-echo "Release-note line:"
-( cd "$OUT" && echo "SHA256 ($DMG): $(shasum -a 256 "$DMG" | awk '{print $1}')" )
+echo "Release-note lines:"
+( cd "$OUT" && for f in "$DMG" "$SRCTAR"; do echo "SHA256 ($f): $(shasum -a 256 "$f" | awk '{print $1}')"; done )
