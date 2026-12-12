@@ -150,9 +150,10 @@ const done = () => { console.log(fails.length ? `\n${fails.length} FAILED` : '\n
   await main(({ app }) => {
     const v = global.__slopamp.wm.wins.get('video'), log = global.__fsLog = []; global.__fsEvents = [];
     let t0 = Date.now(); global.__fsStart = () => { t0 = Date.now(); log.length = 0; };
-    const note = global.__fsNote = (what) => { if (log.length < 60) log.push(`${Date.now() - t0}ms ${what}`); };
+    const note = global.__fsNote = (what) => { if (log.length < 150) log.push(`${Date.now() - t0}ms ${what}`); };
     for (const e of ['enter-full-screen', 'leave-full-screen']) v.on(e, () => { global.__fsEvents.push(e); note(e); });
     for (const e of ['focus', 'blur', 'show', 'hide']) v.on(e, () => note(`video ${e}`));
+    for (const e of ['move', 'resize']) v.on(e, () => { const r = v.getBounds(); note(`video ${e} ${r.x},${r.y} ${r.width}x${r.height}`); });
     for (const e of ['did-become-active', 'did-resign-active']) app.on(e, () => note(e));
     // the other windows too: bringing one of them forward (macRaise) could take macOS back to their Space
     for (const [id, w] of global.__slopamp.wm.wins) if (w !== v && !w.isDestroyed()) for (const m of ['moveTop', 'show', 'showInactive', 'focus']) {
@@ -178,11 +179,13 @@ const done = () => { console.log(fails.length ? `\n${fails.length} FAILED` : '\n
   const full = tIn !== null && tIn <= 8000 && tOut === null;
   if (tIn !== null && tOut === null) { await main(() => global.__fsNote('the test asks to leave')); await main(() => global.__slopamp.wm.setFullscreen(false)); }
   const unfull = await until(async () => { const x = await bounds(); return !x.video.fs && x.video.width === b.video.width && x.video.x === b.video.x && x.video.y === b.video.y; }, 8000);
-  const timeline = (await main(() => global.__fsLog)).join(' | ');
+  // where it ended up, where SlopAMP's model wants it, and what apply() last set (a move after that isn't SlopAMP's)
+  const place = await main(() => { const wm = global.__slopamp.wm, v = wm.wins.get('video'), r = wm.rect('video'); return { window: v.getBounds(), model: { x: r.x, y: r.y, width: r.w, height: r.h }, applied: wm.applied.video, preset: wm.layout.preset }; });
+  const timeline = `${(await main(() => global.__fsLog)).join(' | ')}; before ${JSON.stringify(b.video)}, after ${JSON.stringify(place)}`;
   if (full && unfull) ok(true, `the video window goes fullscreen (in ${tIn} ms) and comes back to its place`);
-  else if (tIn !== null) ok(false, tOut !== null
-    ? `the video window goes fullscreen and stays: it left again by itself, in at ${tIn} ms, out at ${tOut} ms (${timeline})`
-    : `the video window goes fullscreen within 8 s: it took ${tIn} ms${unfull ? '' : ', and didn\'t come back to its place'} (${timeline})`);
+  else if (tIn !== null) ok(false, tOut !== null ? `the video window goes fullscreen and stays: it left again by itself, in at ${tIn} ms, out at ${tOut} ms (${timeline})`
+    : tIn > 8000 ? `the video window goes fullscreen within 8 s: it took ${tIn} ms (${timeline})`
+    : `the video window comes back to its place after fullscreen (in at ${tIn} ms; ${timeline})`);
   else {
     // Tell a SlopAMP bug from a machine that can't (CI): the same request on a plain new window, as SlopAMP is now
     // and then with SlopAMP made the active app (the tray / Dock round trip above brings it back without a real click,
