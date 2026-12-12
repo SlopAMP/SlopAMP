@@ -1,6 +1,6 @@
 # Changelog
 
-## 4.0.0 — not released yet
+## 4.0.0 — released Dec 12, 2026
 
 The first macOS version of SlopAMP, for Apple silicon and Intel Macs (macOS 13 or later), with the same player and features as on Windows and Linux. Mac port by @lalomorales22. Also 15 new built-in Holiday & Seasonal skins on every platform.
 
