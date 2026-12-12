@@ -1,0 +1,179 @@
+# SlopAMP for macOS on GitHub's free macOS runners (public repo: no cost): builds the ad-hoc signed .dmg for Apple
+# silicon (macos-15) and Intel (macos-15-intel), checks it, runs tests/mac.js with its real-Mac app part, and keeps
+# the .dmg files, the sources tar and their SHA256 lines as the run's artifacts. Nothing is signed with a Developer
+# ID, notarized, released or pushed from here, and no secrets are used.
+name: build-mac
+
+on:
+  push:
+    branches: [mac-port]
+  workflow_dispatch:          # (GitHub shows the "Run workflow" button once this file is on the default branch)
+
+permissions:
+  contents: read
+
+concurrency:
+  group: build-mac-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    name: macOS ${{ matrix.arch }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - arch: arm64
+            ffarch: arm64
+            runner: macos-15
+          - arch: x64
+            ffarch: x86_64
+            runner: macos-15-intel
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 120
+    env:
+      ARCH: ${{ matrix.arch }}
+      HOMEBREW_NO_AUTO_UPDATE: '1'
+      HOMEBREW_NO_INSTALL_CLEANUP: '1'
+      HOMEBREW_NO_ANALYTICS: '1'
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1   # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce   # v7.2.0
+        with:
+          node-version: '24'
+
+      - name: Build tools (Homebrew)
+        run: |
+          brew install nasm meson ninja pkgconf autoconf automake libtool
+          sw_vers; uname -m; clang --version | head -1; git --version; python3 --version; node --version
+
+      # Only what is slow to make again: the downloads, the built libraries (their stamps are in prefix/) and the
+      # finished ffmpeg/ffprobe. Restored and saved as separate steps, so a later failure still keeps the FFmpeg build.
+      - name: Restore vendor/mac-tools
+        id: cache
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9   # v6.1.0
+        with:
+          path: |
+            vendor/mac-tools/downloads
+            vendor/mac-tools/ffmpeg-build-${{ matrix.ffarch }}/prefix
+            vendor/mac-tools/ffmpeg-darwin-${{ matrix.ffarch }}
+          key: mac-tools-${{ matrix.arch }}-${{ hashFiles('build/mac/build-ffmpeg.sh', 'build/mac/patches/**', 'build/fetch-mac-tools.sh') }}
+
+      - name: Fetch tools and build FFmpeg
+        run: bash build/fetch-mac-tools.sh
+
+      - name: Save vendor/mac-tools
+        if: steps.cache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9   # v6.1.0
+        with:
+          path: |
+            vendor/mac-tools/downloads
+            vendor/mac-tools/ffmpeg-build-${{ matrix.ffarch }}/prefix
+            vendor/mac-tools/ffmpeg-darwin-${{ matrix.ffarch }}
+          key: ${{ steps.cache.outputs.cache-primary-key }}
+
+      - name: Build SlopAMP.app and the .dmg (ad-hoc signed)
+        run: bash build/build-mac.sh
+
+      - name: Check the app bundle
+        run: |
+          set -euo pipefail
+          APP="dist/SlopAMP-mac-$ARCH/SlopAMP.app"; PL="$APP/Contents/Info.plist"
+          MIN="$(/usr/libexec/PlistBuddy -c 'Print :LSMinimumSystemVersion' "$PL")"
+          echo "LSMinimumSystemVersion: $MIN"
+          [ "${MIN%%.*}" -ge 13 ] || { echo "::error::LSMinimumSystemVersion is $MIN; Electron 45 needs macOS 13 or later"; exit 1; }
+          /usr/libexec/PlistBuddy -c 'Print :NSDownloadsFolderUsageDescription' "$PL"
+          echo "bundle id: $(/usr/libexec/PlistBuddy -c 'Print :CFBundleIdentifier' "$PL"), version $(/usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' "$PL")"
+          codesign --verify --deep --strict --verbose=2 "$APP"
+          codesign -dv "$APP" 2>&1 | grep -E '^(Identifier|Signature|Format)'
+          for f in "$APP/Contents/MacOS/SlopAMP" "$APP/Contents/Resources/ffmpeg/ffmpeg" "$APP/Contents/Resources/ffmpeg/ffprobe"; do lipo -archs "$f"; done
+          "$APP/Contents/Resources/ffmpeg/ffmpeg" -hide_banner -version | head -1
+          "$APP/Contents/Resources/ytdlp/yt-dlp" --version
+
+      - name: Check the .dmg
+        run: |
+          set -euo pipefail
+          VER="$(node -p "require('./package.json').version")"; DMG="dist/SlopAMP-$VER-mac-$ARCH.dmg"
+          hdiutil verify "$DMG"
+          MNT="$RUNNER_TEMP/dmg"; mkdir -p "$MNT"
+          for i in 1 2 3 4 5; do hdiutil attach -nobrowse -readonly -noautoopen -mountpoint "$MNT" "$DMG" && break; [ "$i" = 5 ] && exit 1; sleep $((i * 5)); done
+          ls -la "$MNT"
+          codesign --verify --deep --strict "$MNT/SlopAMP.app"
+          [ -L "$MNT/Applications" ] && [ -f "$MNT/README.txt" ]
+          # "Resource busy" on detach is common on CI machines: wait and try again, then force
+          for i in 1 2 3; do
+            if hdiutil detach "$MNT"; then exit 0; fi
+            sleep $((i * 3))
+          done
+          hdiutil detach -force "$MNT"
+
+      - name: tests/mac.js (plain Node and the real-Mac app checks)
+        timeout-minutes: 15
+        run: |
+          npm install --prefix "$RUNNER_TEMP/testdeps" --no-save --no-audit --no-fund playwright@1.65.1
+          export NODE_PATH="$RUNNER_TEMP/testdeps/node_modules"
+          export SLOPAMP_ELECTRON="$PWD/vendor/mac-tools/electron-darwin-$ARCH/Electron.app/Contents/MacOS/Electron"
+          node tests/mac.js
+
+      - name: SHA256 lines
+        run: |
+          set -euo pipefail
+          VER="$(node -p "require('./package.json').version")"
+          cd dist
+          for f in "SlopAMP-$VER-mac-$ARCH.dmg" "SlopAMP-$VER-mac-sources.tar"; do
+            echo "SHA256 ($f): $(shasum -a 256 "$f" | awk '{print $1}')"
+          done | tee "SHA256-mac-$ARCH.txt"
+          { echo "### macOS $ARCH"; echo '```'; cat "SHA256-mac-$ARCH.txt"; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9   # v7.0.2
+        with:
+          name: slopamp-mac-${{ matrix.arch }}
+          path: |
+            dist/SlopAMP-*-mac-${{ matrix.arch }}.dmg
+            dist/SHA256-mac-${{ matrix.arch }}.txt
+          if-no-files-found: error
+          retention-days: 14
+
+      # The sources tar is the same file on both kinds of Mac (the "sources" job checks that): keep one copy
+      - if: matrix.arch == 'arm64'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9   # v7.0.2
+        with:
+          name: slopamp-mac-sources
+          path: dist/SlopAMP-*-mac-sources.tar
+          if-no-files-found: error
+          retention-days: 14
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9   # v7.0.2
+        with:
+          name: sha256-mac-${{ matrix.arch }}
+          path: dist/SHA256-mac-${{ matrix.arch }}.txt
+          retention-days: 14
+
+      - name: Logs of a failed build
+        if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9   # v7.0.2
+        with:
+          name: build-logs-mac-${{ matrix.arch }}
+          path: vendor/mac-tools/ffmpeg-build-${{ matrix.ffarch }}/*.log
+          if-no-files-found: ignore
+          retention-days: 7
+
+  sources:
+    name: Sources tar is the same on both
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333   # v8.0.2
+        with:
+          pattern: sha256-mac-*
+          merge-multiple: true
+      - name: Compare
+        run: |
+          cat SHA256-mac-*.txt
+          n="$(grep -h -- '-mac-sources.tar' SHA256-mac-*.txt | sort -u | wc -l)"
+          if [ "$n" = 1 ]; then echo "the arm64 and x64 builds made the same sources tar"
+          else echo "::warning::the arm64 and x64 builds made different sources tars (the git archive or Python on the two images differ?): attach the arm64 one"; fi
