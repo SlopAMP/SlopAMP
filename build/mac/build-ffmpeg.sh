@@ -57,8 +57,15 @@ PATCHES=(
   "lame|lame-3.100-drop-lame_init_old.patch"
 )
 
-for t in meson ninja pkg-config autoconf automake; do command -v "$t" >/dev/null || { echo "missing: $t (brew install nasm meson ninja pkg-config autoconf automake libtool)"; exit 1; }; done
-[ "$ARCH" = arm64 ] || command -v nasm >/dev/null || { echo "missing: nasm (brew install nasm)"; exit 1; }
+# The build tools are only needed when a library is built: a run that finds everything built already (a CI cache)
+# goes through without them.
+TOOLS_OK=
+need_tools() {
+  [ -z "$TOOLS_OK" ] || return 0
+  for t in meson ninja pkg-config autoconf automake; do command -v "$t" >/dev/null || { echo "missing: $t (brew install nasm meson ninja pkg-config autoconf automake libtool)"; exit 1; }; done
+  [ "$ARCH" = arm64 ] || command -v nasm >/dev/null || { echo "missing: nasm (brew install nasm)"; exit 1; }
+  TOOLS_OK=1
+}
 
 sha() { shasum -a 256 "$1" | awk '{print $1}'; }
 row() { for r in "${SOURCES[@]}"; do [ "${r%%|*}" = "$1" ] && { echo "$r"; return; }; done; echo "no source named $1" >&2; exit 1; }
@@ -107,6 +114,7 @@ step() {
   local name="$1" want; want="$(stamp "$1")"
   if [ "$(cat "$P/.done-$name" 2>/dev/null)" = "$want" ]; then echo "ok    $name"; return; fi
   echo "build $name ($ARCH)"
+  need_tools
   download "$name"; unpack "$name"
   ( cd "$SRC/$name" && "$2" ) > "$W/$name.log" 2>&1 || { echo "building $name failed: see $T/ffmpeg-build-$ARCH/$name.log"; tail -30 "$W/$name.log"; exit 1; }
   echo "$want" > "$P/.done-$name"

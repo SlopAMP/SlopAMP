@@ -45,12 +45,6 @@ jobs:
         with:
           node-version: '24'
 
-      - name: Build tools (Homebrew)
-        run: |
-          brew install nasm meson ninja pkgconf autoconf automake libtool
-          sw_vers; uname -m; clang --version | head -1; git --version; python3 --version; node --version
-          echo "bash for the build scripts: $(command -v bash), $(bash -c 'echo $BASH_VERSION')"   # macOS's own is 3.2
-
       # Only what is slow to make again: the downloads, the built libraries (their stamps are in prefix/) and the
       # finished ffmpeg/ffprobe. Restored and saved as separate steps, so a later failure still keeps the FFmpeg build.
       - name: Restore vendor/mac-tools
@@ -62,6 +56,41 @@ jobs:
             vendor/mac-tools/ffmpeg-build-${{ matrix.ffarch }}/prefix
             vendor/mac-tools/ffmpeg-darwin-${{ matrix.ffarch }}
           key: mac-tools-${{ matrix.arch }}-${{ hashFiles('build/mac/build-ffmpeg.sh', 'build/mac/patches/**', 'build/fetch-mac-tools.sh') }}
+
+      - name: Runner
+        run: |
+          sw_vers; uname -m; clang --version | head -1; git --version; python3 --version; node --version
+          echo "bash for the build scripts: $(command -v bash), $(bash -c 'echo $BASH_VERSION')"   # macOS's own is 3.2
+
+      # Only build-ffmpeg.sh needs these, and only for a library it builds: none on a cache hit. Homebrew is kept to what
+      # the image lacks, and nothing on it is upgraded: on Intel Macs Homebrew has no bottles any more (Tier 3), so
+      # `brew install meson` built Python 3.15 and nine other dependencies from source (58 minutes) and then failed to
+      # link it over the image's own Python (run 48940072926). meson and ninja come from PyPI instead, pinned by hash,
+      # in a venv of the image's Python; pkg-config, autoconf and libtool are already on both images.
+      - name: Build tools
+        if: steps.cache.outputs.cache-hit != 'true'
+        env:
+          HOMEBREW_NO_INSTALL_UPGRADE: '1'
+          HOMEBREW_NO_INSTALLED_DEPENDENTS_CHECK: '1'
+        run: |
+          set -euo pipefail
+          V="$RUNNER_TEMP/buildtools"
+          python3 -m venv "$V"
+          cat > "$RUNNER_TEMP/buildtools.txt" <<'REQ'
+          meson==1.12.1 --hash=sha256:930bc7542cbd9f57009e182fd014eba48cf1a0180a7b9006d2d32d8f168d8b02
+          ninja==1.13.2 --hash=sha256:fd82e26c0706ad4ab88e5fdd26f3fab0a987a90f810160f6c322e752c6af298b
+          REQ
+          "$V/bin/pip" install --disable-pip-version-check --no-deps --only-binary :all: --require-hashes -r "$RUNNER_TEMP/buildtools.txt"
+          echo "$V/bin" >> "$GITHUB_PATH"
+          # command:formula; a plain string, not an array (bash 3.2 and set -u, see 1ac0d91)
+          want="pkg-config:pkgconf autoconf:autoconf automake:automake glibtoolize:libtool"
+          [ "$ARCH" = arm64 ] || want="$want nasm:nasm"
+          missing=""
+          for w in $want; do command -v "${w%%:*}" >/dev/null || missing="$missing ${w#*:}"; done
+          if [ -n "$missing" ]; then echo "from Homebrew:$missing"; brew install $missing; fi
+          export PATH="$V/bin:$PATH"
+          for t in meson ninja pkg-config autoconf automake glibtoolize; do echo "$t: $(command -v "$t") $("$t" --version 2>&1 | head -1)"; done
+          [ "$ARCH" = arm64 ] || echo "nasm: $(command -v nasm) $(nasm -v)"
 
       - name: Fetch tools and build FFmpeg
         run: bash build/fetch-mac-tools.sh
