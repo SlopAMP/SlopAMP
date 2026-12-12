@@ -140,12 +140,46 @@ const done = () => { console.log(fails.length ? `\n${fails.length} FAILED` : '\n
   }
   // fullscreen (a Space of its own) and back to where the video window was
   b = await bounds();
+  const vstate = () => main(({ BrowserWindow }) => {
+    const v = global.__slopamp.wm.wins.get('video'), f = BrowserWindow.getFocusedWindow();
+    return { fullscreenable: v.isFullScreenable(), resizable: v.isResizable(), visible: v.isVisible(), focused: v.isFocused(),
+      onTop: v.isAlwaysOnTop(), simple: v.isSimpleFullScreen(), keyWindow: f ? [...global.__slopamp.wm.wins].find(([, w]) => w === f)?.[0] || 'other' : null, events: global.__fsEvents };
+  });
+  await main(() => { const v = global.__slopamp.wm.wins.get('video'); global.__fsEvents = []; for (const e of ['enter-full-screen', 'leave-full-screen']) v.on(e, () => global.__fsEvents.push(e)); });
+  const before = await vstate();
   await main(() => global.__slopamp.wm.setFullscreen(true));
   const full = await until(async () => (await bounds()).video.fs, 8000);
   await sleep(1200);
   await main(() => global.__slopamp.wm.setFullscreen(false));
   const unfull = await until(async () => { const x = await bounds(); return !x.video.fs && x.video.width === b.video.width && x.video.x === b.video.x && x.video.y === b.video.y; }, 8000);
-  ok(!!full && !!unfull, `the video window goes fullscreen and comes back to its place (${JSON.stringify((await bounds()).video)})`);
+  if (full && unfull) ok(true, 'the video window goes fullscreen and comes back to its place');
+  else {
+    // Tell a SlopAMP bug from a machine that can't (CI): the same request on a plain new window, as SlopAMP is now
+    // and then with SlopAMP made the active app (the tray / Dock round trip above brings it back without a real click,
+    // and macOS starts no fullscreen Space for an app that isn't active)
+    const after = await vstate();
+    const control = (steal) => main(async ({ app, BrowserWindow }, steal) => {
+      if (steal) app.focus({ steal: true });
+      const w = new BrowserWindow({ width: 400, height: 300, show: true });
+      const went = await new Promise((r) => { const t = setTimeout(() => r(false), 8000); w.once('enter-full-screen', () => { clearTimeout(t); r(true); }); w.setFullScreen(true); });
+      if (went) await new Promise((r) => { const t = setTimeout(r, 8000); w.once('leave-full-screen', () => { clearTimeout(t); r(); }); w.setFullScreen(false); });
+      w.destroy();
+      return went;
+    }, steal);
+    const plain = await control(false), plainActive = plain ? true : await control(true);
+    let again = false;
+    if (!plain && plainActive) {       // the app wasn't active: try SlopAMP's video window again now that it is
+      await main(() => global.__slopamp.wm.setFullscreen(true));
+      again = await until(async () => (await bounds()).video.fs, 8000);
+      await main(() => global.__slopamp.wm.setFullscreen(false));
+      await until(async () => !(await bounds()).video.fs, 8000);
+    }
+    const why = `before ${JSON.stringify(before)}, after ${JSON.stringify(after)}; a plain window: ${plain ? 'goes fullscreen' : 'doesn\'t'}, `
+      + `with SlopAMP active: ${plainActive ? 'goes fullscreen' : 'doesn\'t'}; SlopAMP's video window then: ${plain ? '-' : again ? 'goes fullscreen' : 'doesn\'t'}`;
+    if (!plain && !plainActive && process.env.CI) console.log(`skip the video window goes fullscreen: this machine starts no fullscreen Space at all (${why})`);
+    else if (!plain && plainActive && again) console.log(`note the video window goes fullscreen, once SlopAMP is the active app (the test's tray round trip leaves it inactive; a user's click makes it active) (${why})`);
+    else ok(false, `the video window goes fullscreen and comes back to its place (${JSON.stringify((await bounds()).video)}; ${why})`);
+  }
 
   ok(!errs.length, `no errors in the windows ${JSON.stringify(errs.slice(0, 3))}`);
   await app.close();
