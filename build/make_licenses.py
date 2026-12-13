@@ -67,6 +67,7 @@ def mac_notices(n):
         ('bundled inside `yt-dlp.exe`', 'bundled inside `yt-dlp`'),
         ('(`ffmpeg.exe`, `ffprobe.exe`, `av*.dll`, `sw*.dll`)', '(`Contents/Resources/ffmpeg/ffmpeg` and `ffprobe`)'),
         ('`resources\\app\\src\\renderer\\vendor\\butterchurn.min.js`', '`Contents/Resources/app/src/renderer/vendor/butterchurn.min.js`'),
+        ('`resources\\app\\src\\renderer\\vendor\\presets\\`', '`Contents/Resources/app/src/renderer/vendor/presets/`'),
         ('''* The FFmpeg binaries are an unmodified **LGPL** build ("win64-lgpl-shared") from
   the FFmpeg-Builds project: <https://github.com/BtbN/FFmpeg-Builds>.
   That project contains the exact build scripts and the versions of every

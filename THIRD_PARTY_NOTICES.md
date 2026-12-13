@@ -11,7 +11,7 @@ license texts are in the `licenses` folder next to `SlopAMP.exe`.
 | yt-dlp (`resources\ytdlp\yt-dlp.exe`, used by the Download button) | @YTDLP_VERSION@ | The Unlicense (public domain) | `licenses/yt-dlp-LICENSE.txt` |
 | Python runtime and libraries bundled inside `yt-dlp.exe` (CPython, certifi, requests, urllib3, websockets, brotli, mutagen, pycryptodomex and others) | as built by yt-dlp | PSF / MIT / BSD / Apache-2.0 / MPL-2.0 | <https://github.com/yt-dlp/yt-dlp/blob/master/THIRD_PARTY_LICENSES.txt> |
 | Butterchurn (`resources\app\src\renderer\vendor\butterchurn.min.js`, the BUTTERCHURN visualizer — a WebGL implementation of the MilkDrop visualizer by Jordan Berg) | 2.6.7 | MIT | `licenses/butterchurn-LICENSE.txt` |
-| butterchurn-presets (`vendor\butterchurn-presets.js`, 1,731 MilkDrop presets by their original authors (all except those the project marks broken), converted by the Butterchurn project; equations pre-compiled for SlopAMP) | 2.4.7 | MIT | `licenses/butterchurn-presets-LICENSE.txt` |
+| butterchurn-presets (`resources\app\src\renderer\vendor\presets\`, 1,731 MilkDrop presets by their original authors (all except those the project marks broken), converted by the Butterchurn project; equations pre-compiled for SlopAMP and split into files that load when needed) | 2.4.7 | MIT | `licenses/butterchurn-presets-LICENSE.txt` |
 | FFmpeg (`ffmpeg.exe`, `ffprobe.exe`, `av*.dll`, `sw*.dll`) | @FFMPEG_VERSION@ | GNU LGPL v3 or later | `licenses/FFmpeg-LGPL-3.0.txt`, `licenses/GPL-3.0.txt` |
 | Libraries statically linked into the FFmpeg DLLs (dav1d, libvpx, libopus, libvorbis, libmp3lame, openh264, libaom, SVT-AV1, libwebp, zlib, and others) | as built | BSD / ISC / MIT / LGPL (all LGPL-compatible) | see the FFmpeg-Builds project below |
 

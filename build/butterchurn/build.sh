@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
-# Rebuilds src/renderer/vendor/butterchurn.min.js and butterchurn-presets.js.
+# Rebuilds src/renderer/vendor/butterchurn.min.js and the presets (src/renderer/vendor/presets/: index.js
+# and the cNN.js chunks, 4.1.0; before that one butterchurn-presets.js).
 # Needs: git, python3, and esbuild (npx esbuild works).
 #
 # Butterchurn 2.6.7 (MIT, https://github.com/jberg/butterchurn, commit d90f271) is used
@@ -33,5 +34,5 @@ npx --yes esbuild@0.23.1 "$HERE/entry.js" --bundle --minify --format=iife --targ
 rm -rf "$HERE/butterchurn-src"
 
 # 2) presets: precompile each preset's equations into real functions so the app needs no eval().
-python3 "$HERE/convert_presets.py" "$WORK/butterchurn-presets" "$OUT/butterchurn-presets.js"
+python3 "$HERE/convert_presets.py" "$WORK/butterchurn-presets" "$OUT/presets"
 echo "done"

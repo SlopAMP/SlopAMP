@@ -1519,7 +1519,8 @@ WM.onDocs('paste', (e) => {
 });
 
 // ------------------------------------------------------------------ Butterchurn visualizer
-const MD = { hist: [], viz: null, ok: null, loading: null, keys: [], w: 0, h: 0, lastSwitch: 0, active: false, idleT: 0, until: 0 };
+const MD = { hist: [], viz: null, ok: null, loading: null, keys: [], w: 0, h: 0, lastSwitch: 0, active: false, idleT: 0, until: 0,
+  idx: null, chunks: new Map(), pending: new Map(), useSeq: 0, loadTok: 0, chunkErrs: 0 };
 const MD_CYCLE_MS = 30000;
 function mdWanted() {
   return S.vis.mode === 'milkdrop' && MD.ok !== false && engine === 'local' && $('#artWrap').classList.contains('show');
@@ -1532,16 +1533,18 @@ async function mdEnsure() {
       const probe = document.createElement('canvas').getContext('webgl2');
       if (!probe) throw new Error('WebGL2 not available');
       if (!window.butterchurn) await loadScript('vendor/butterchurn.min.js');
-      if (!window.butterchurnPresets) await loadScript('vendor/butterchurn-presets.js');
-      if (!window.butterchurn || !window.butterchurnPresets) throw new Error('visualizer files missing');
+      if (!window.butterchurnIndex) await loadScript('vendor/presets/index.js');      // 4.1.0: names only (mdChunk)
+      if (!window.butterchurn || !window.butterchurnIndex) throw new Error('visualizer files missing');
       ensureAudioGraph();
       if (!actx || !analyser) throw new Error('no audio graph');
       const c = $('#mdCanvas');
       mdSize(true);
       MD.viz = window.butterchurn.createVisualizer(actx, c, { width: MD.w, height: MD.h, pixelRatio: 1, textureRatio: 1 });
       MD.viz.connectAudio(analyser);
-      MD.keys = Object.keys(window.butterchurnPresets).sort((a, b) => a.toLowerCase().replace(/^[^a-z0-9]+/, '').localeCompare(b.toLowerCase().replace(/^[^a-z0-9]+/, '')));
-      mdLoad(MD.keys.includes(S.vis.preset) ? S.vis.preset : mdRandomName(), 0);
+      const I = window.butterchurnIndex;
+      MD.idx = new Map(I.names.map((n, i) => [n, I.chunk[i]]));
+      MD.keys = I.names.slice().sort((a, b) => a.toLowerCase().replace(/^[^a-z0-9]+/, '').localeCompare(b.toLowerCase().replace(/^[^a-z0-9]+/, '')));
+      await mdLoad(MD.keys.includes(S.vis.preset) ? S.vis.preset : mdRandomName(), 0);
       MD.ok = true;
       return true;
     })().catch((e) => {
@@ -1585,9 +1588,52 @@ function mdKey(k) {
   if (k === 'h') { const on = toggleFav(); mdShowControls(); toast(on ? '\u2605 Added to favorites' : 'Removed from favorites', 1300); return true; }
   return false;
 }
-function mdLoad(name, blend = 2.7, fromHistory) {
-  if (!MD.viz || !window.butterchurnPresets[name]) return;
-  try { MD.viz.loadPreset(window.butterchurnPresets[name], blend); } catch (e) { console.warn('preset', name, e); }
+// 4.1.0: the presets come in chunks of about 200 KB (vendor/presets/cNN.js, made by build/butterchurn/convert_presets.py);
+// index.js has every name and its chunk. A chunk is loaded when one of its presets is picked, and only the MD_KEEP most
+// recently used stay: older ones are let go (their presets can then be collected; Butterchurn keeps its own copy of the
+// ones on screen). Instead of the whole 8.8 MB, about 20 MB less memory for the session.
+const MD_KEEP = 3;
+const mdChunkSrc = (n) => `vendor/presets/c${String(n).padStart(2, '0')}.js`;
+async function mdChunk(n) {
+  let c = MD.chunks.get(n);
+  if (!c) {
+    let p = MD.pending.get(n);
+    if (!p) {
+      p = (async () => {
+        const src = mdChunkSrc(n), ok = await loadScript(src);
+        const bc = window.butterchurnChunks || {}, presets = bc[n]; delete bc[n];
+        const script = [...document.head.querySelectorAll('script')].find(e => e.getAttribute('src') === src) || null;
+        if (!ok || !presets) { if (script) script.remove(); return null; }
+        const got = { presets, script, used: 0 };
+        MD.chunks.set(n, got);
+        return got;
+      })().finally(() => MD.pending.delete(n));
+      MD.pending.set(n, p);
+    }
+    c = await p;
+    if (!c) return null;
+  }
+  c.used = ++MD.useSeq;
+  if (MD.chunks.size > MD_KEEP) {
+    const old = [...MD.chunks.entries()].sort((a, b) => a[1].used - b[1].used).slice(0, MD.chunks.size - MD_KEEP);
+    for (const [k, o] of old) { if (o.script) o.script.remove(); MD.chunks.delete(k); }
+  }
+  return c;
+}
+async function mdLoad(name, blend = 2.7, fromHistory) {
+  if (!MD.viz || !MD.idx || !MD.idx.has(name)) return;
+  const tok = ++MD.loadTok;
+  MD.lastSwitch = performance.now();      // now, not after the chunk: the 30 s cycle mustn't ask again meanwhile
+  const c = await mdChunk(MD.idx.get(name));
+  if (tok !== MD.loadTok || !MD.viz) return;          // another preset was picked meanwhile (N held down): that one wins
+  const preset = c && c.presets[name];
+  if (!preset) {                                       // a chunk that won't load: another preset (a few tries)
+    console.warn('preset chunk missing', mdChunkSrc(MD.idx.get(name)), name);
+    if (++MD.chunkErrs <= 3) await mdLoad(mdRandomName(), blend, fromHistory);
+    return;
+  }
+  MD.chunkErrs = 0;
+  try { MD.viz.loadPreset(preset, blend); } catch (e) { console.warn('preset', name, e); }
   if (!fromHistory && S.vis.preset && S.vis.preset !== name) { MD.hist.push(S.vis.preset); if (MD.hist.length > 100) MD.hist.shift(); }
   S.vis.preset = name; MD.lastSwitch = performance.now();
   mdRun(blend * 1000 + 1000);          // paused: show the new preset (its blend, then a second more), then hold

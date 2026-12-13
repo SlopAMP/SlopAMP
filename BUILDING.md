@@ -151,7 +151,7 @@ Outputs go to `dist/`:
 
 ## Visualizer files
 
-`src/renderer/vendor/butterchurn.min.js` and `src/renderer/vendor/butterchurn-presets.js` are committed, so a fresh clone runs without extra steps. To regenerate them from the upstream Butterchurn sources, run `bash build/butterchurn/build.sh`. You need git, python3 and npx. The script pins the exact upstream commits.
+`src/renderer/vendor/butterchurn.min.js` and the presets in `src/renderer/vendor/presets/` (4.1.0: `index.js` with every name, and 45 chunks `cNN.js` of about 200 KB that the app loads when one of their presets is picked) are committed, so a fresh clone runs without extra steps. To regenerate them from the upstream Butterchurn sources, run `bash build/butterchurn/build.sh`. You need git, python3 and npx. The script pins the exact upstream commits.
 
 ## Testing the updater
 
