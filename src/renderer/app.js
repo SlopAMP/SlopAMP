@@ -394,7 +394,7 @@ function showOverlay(title, text, buttons = [], opts = {}) {
 function countdownOk(item) {
   if (!S.skipSecs) return false;            // 2.9.2: "Off (wait for me)"
   if (item) { const d = DL.get(item.id); if (d && DL_BUSY.includes(d.status)) return false; }
-  if (skipIndex() < 0) return false;
+  if (skipIndex() < 0 && !queuePeek()) return false;
   if (CD.chain >= Math.max(1, PT().items.length)) { if (!CD.warned) { CD.warned = true; toast('Nothing in this playlist could play, so SlopAMP stopped skipping.', 4000); } return false; }
   return true;
 }
@@ -619,6 +619,7 @@ async function playIndex(i, startAt = 0, opts = {}) {
   }
   if (tab.current >= 0 && tab.current !== i) { S.history.push(tab.current); if (S.history.length > 200) S.history.shift(); }
   tab.current = i;
+  if (QUEUE.includes(item.id)) QUEUE = QUEUE.filter(id => id !== item.id);     // 4.0.1: playing takes it out of the queue
   hideOverlay();
   L.triedStream = false; L.triedTranscode = false;
   if (xNeedsDownload(item) && !xStreamOn()) {     // X with "?" → X posts: Ask me: nothing plays until it's downloaded; offer the choice
@@ -674,6 +675,37 @@ function stop() {
   } else if (engine === 'youtube' && yt) { try { yt.pauseVideo(); yt.seekTo(0, true); } catch (_) {} }
   setStatus('stopped');
 }
+// ------------------------------------------------------------------ Play next queue (4.0.1, Winamp's Q)
+// Q queues the selected items (in playlist order, at the end of the queue), or takes them out when they're all queued
+// already. Queued items play next, in order, before the rest of the playlist and before shuffle picks one; each plays
+// from its own tab, and the playlist then goes on after it there. Repeat one keeps the song going until Next. An item
+// leaves the queue when it starts playing (also by hand), is removed, or its tab closes; moved to another tab, it
+// stays queued. Session only, like Winamp: the queue isn't saved.
+let QUEUE = [];                               // item ids
+function queueFind(id) { for (let ti = 0; ti < S.tabs.length; ti++) { const i = S.tabs[ti].items.findIndex(x => x.id === id); if (i >= 0) return { ti, i, it: S.tabs[ti].items[i] }; } return null; }
+function queuePrune() { if (!QUEUE.length) return; const ids = new Set(allItems().map(i => i.id)); QUEUE = QUEUE.filter(id => ids.has(id)); }
+function queuePeek() { queuePrune(); return QUEUE.length ? queueFind(QUEUE[0]) : null; }
+const queuePos = (it) => QUEUE.indexOf(it.id) + 1;      // 1, 2, … (0: not queued)
+function queueToggle(items) {
+  items = items.filter(Boolean); if (!items.length) return;
+  if (items.every(it => queuePos(it))) {
+    const out = new Set(items.map(it => it.id)); QUEUE = QUEUE.filter(id => !out.has(id));
+    toast(items.length > 1 ? `${items.length} items taken out of the queue` : 'Taken out of the queue', 1500);
+  } else {
+    const add = items.filter(it => !queuePos(it)); QUEUE.push(...add.map(it => it.id));
+    toast(`${add.length > 1 ? `${add.length} items` : `"${add[0].title}"`} queued · ${QUEUE.length === add.length ? 'plays next' : `${QUEUE.length} in the queue`}`, 1800);
+  }
+  renderList();
+}
+function queueToggleSelected() { if (!S.sel.size) { toast('Select something in the playlist first, then Q queues it to play next', 2200); return; } queueToggle(S.items.filter(i => S.sel.has(i.id))); }
+function queueClear() { if (!QUEUE.length) return; QUEUE = []; renderList(); toast('Queue cleared', 1300); }
+function renderQueue() {
+  const b = $('#pQueue'); if (!b) return;
+  const n = QUEUE.length, nx = n ? queueFind(QUEUE[0]) : null;
+  b.classList.toggle('hidden', !n);
+  b.textContent = `Q ${n} \u2715`;
+  b.title = n ? `${n} item${n === 1 ? '' : 's'} queued to play next${nx ? `\nNext: ${nx.it.title}` : ''}\nClick to clear the queue (Q on a queued item takes it out)` : '';
+}
 function nextIndex(auto, from = PT().current, avoid) {
   const t = PT(); const n = t.items.length; if (!n) return -1;
   if (auto && S.repeat === 'one' && !avoid) return from;
@@ -687,12 +719,15 @@ function nextIndex(auto, from = PT().current, avoid) {
 }
 // auto: a track ended. An X post that isn't downloaded gets its choice sheet (with the Skip countdown).
 function next(auto = false) {
+  const q = !(auto && S.repeat === 'one') && queuePeek();     // 4.0.1: the queue first
+  if (q) { playIndex(q.i, 0, { tab: q.ti }); return; }
   const i = nextIndex(auto);
   if (i < 0) { stop(); return; }
   playIndex(i, 0, { tab: S.playTab });
 }
 const skipIndex = () => nextIndex(true, PT().current, new Set([PT().current]));
 function skipItem() {
+  const q = queuePeek(); if (q && q.it !== curItem()) { playIndex(q.i, 0, { tab: q.ti }); return; }     // 4.0.1
   const i = skipIndex();
   if (i < 0) { stop(); return; }
   playIndex(i, 0, { tab: S.playTab });
@@ -803,9 +838,11 @@ function xTagShow() {
 function xTagHide() { clearTimeout(xTagT); const t = $('#xTag'); if (t) t.classList.add('hidden'); }
 // while something plays: the next X item's link, so next / a playlist run doesn't wait for it
 function xPrefetchNext() {
-  if (!xStreamOn() || S.shuffle) return;
-  const t = PT(), i = nextIndex(true); if (i < 0) return;
-  const it = t.items[i];
+  if (!xStreamOn()) return;
+  const q = S.repeat !== 'one' && queuePeek();      // 4.0.1: the queue's next item is known, even with shuffle
+  if (!q && S.shuffle) return;
+  const t = PT(), i = q ? -1 : nextIndex(true); if (!q && i < 0) return;
+  const it = q ? q.it : t.items[i];
   if (it && it !== curItem() && xNeedsDownload(it)) P.xResolve(it.url, { height: S.xq }).catch(() => {});
 }
 // "▶ Play here" on the Ask-me sheet: stream this one post
@@ -1203,6 +1240,7 @@ function renderList() {
   const frag = document.createDocumentFragment();
   const inHist = histOnScreen();
   renderHistBar();
+  queuePrune(); renderQueue();          // 4.0.1
   if (!S.items.length) {
     const d = document.createElement('div'); d.className = 'pl-empty';
     d.textContent = !inHist ? 'Playlist empty — drop files here or paste a YouTube or X link'
@@ -1219,6 +1257,8 @@ function renderList() {
     const t = document.createElement('span'); t.className = 't'; t.textContent = it.title;
     t.title = it.path || it.url;
     li.append(n);
+    const qp = QUEUE.length ? queuePos(it) : 0;
+    if (qp) { const tag = document.createElement('span'); tag.className = 'tag q'; tag.textContent = `Q${qp}`; tag.title = qp === 1 ? 'Plays next (Q takes it out of the queue)' : `Number ${qp} in the queue (Q takes it out)`; li.append(tag); }   // 4.0.1
     if (it.type === 'x') {
       const tag = document.createElement('span'); tag.className = 'tag x'; tag.textContent = 'X';
       tag.title = localPathOf(it) ? 'X post (downloaded)' : 'X post: download it to play it here (right-click → Download…)';
@@ -1364,6 +1404,9 @@ list.addEventListener('contextmenu', (e) => {
   const entries = [];
   if (it) {
     entries.push(['Play', () => playIndex(i)]);
+    { const qi = S.sel.has(it.id) ? S.items.filter(x => S.sel.has(x.id)) : [it], all = qi.every(x => queuePos(x));     // 4.0.1
+      entries.push([`${all ? 'Remove from queue' : 'Play next'}${qi.length > 1 ? ` (${qi.length})` : ''}\tQ`, () => queueToggle(qi)]);
+      if (QUEUE.length) entries.push([`Clear queue (${QUEUE.length})`, queueClear]); }
     if (it.type === 'file') entries.push(['Show in folder', () => P.showInFolder(it.path)], ['Rename…\tF2', () => renameItem(it)]);
     else {
       const dl = DL.get(it.id);
@@ -1566,13 +1609,13 @@ function mdSize(force) {
   if (MD.viz) MD.viz.setRendererSize(w, h);
 }
 function mdFrame(now) {
-  if (!MD.active) return;
+  if (!MD.active || !WM.onScreen.video) { LOOP.md = false; return; }      // 4.0.1: stops off screen (loopsWake)
   VW().requestAnimationFrame(mdFrame);     // the visualizer window's own frames (keeps going if the player is covered)
   if (VW().document.hidden || !WM.isShown('video')) return;
   if (WM.state.video.shade && !WM.body.contains('fs')) return;
   mdSize(false);
   if (S.vis.cycle && status === 'playing' && now - MD.lastSwitch > MD_CYCLE_MS) mdLoad(mdRandomName(), 2.7);
-  try { MD.viz.render(); MD.errs = 0; } catch (e) {
+  try { MD.viz.render(); MD.errs = 0; LOOPN.md++; } catch (e) {
     // a preset that keeps failing: move on to another one
     if (++MD.errs === 1) console.warn('render', S.vis.preset, e);
     if (MD.errs > 30) { MD.errs = 0; mdLoad(mdRandomName(), 0); }
@@ -1583,7 +1626,7 @@ async function updateVisLayer() {
   if (want && !(await mdEnsure())) return;
   const on = mdWanted() && !!MD.viz;
   $('#artWrap').classList.toggle('md', on);
-  if (on && !MD.active) { MD.active = true; MD.lastSwitch = performance.now(); VW().requestAnimationFrame(mdFrame); mdShowControls(); }
+  if (on && !MD.active) { MD.active = true; MD.lastSwitch = performance.now(); if (!LOOP.md && WM.onScreen.video) { LOOP.md = true; VW().requestAnimationFrame(mdFrame); } mdShowControls(); }
   else if (!on) MD.active = false;
   renderVisBar(); renderVisPanel();
 }
@@ -2698,12 +2741,14 @@ $('#miniBar').addEventListener('pointerdown', (e) => { if (!e.target.closest('bu
 $('#miniBar').addEventListener('dblclick', (e) => { if (!e.target.closest('button, input')) toggleMini(false); });
 $('#miniBar').addEventListener('contextmenu', (e) => { e.preventDefault(); WM.openLayoutMenu({ doc: e.target.ownerDocument, x: e.clientX, y: e.clientY }); });
 // Back to normal: leave fullscreen / mini, bring every window back (Reset layout also re-centres them).
+// opts.reset (Reset layout, 4.0.1): the EQ window closes, as Reset layout gives Classic (stacked, No EQ) now.
 async function restoreWindows(opts = {}) {
   fsFromMini = false;
   if (WM.body.contains('fs')) await toggleFullscreen(false);
   if (WM.body.contains('mini')) await toggleMini(false);
   S.showVideo = true; S.showPlaylist = true; S.plShade = false; S.vidShade = false;
-  if (S.eq.panel === 'hidden' && !opts.keepEqHidden) S.eq.panel = 'open';
+  if (opts.reset) S.eq.panel = 'hidden';
+  else if (S.eq.panel === 'hidden' && !opts.keepEqHidden) S.eq.panel = 'open';
   if (S.vis.panel === 'hidden') S.vis.panel = 'open';
   renderEq(); renderVisPanel(); renderToggles();
   syncWindows({ reflow: false });
@@ -2716,8 +2761,8 @@ $('#btnMin').onclick = () => P.minimize();
 $('#btnClose').onclick = () => closeApp();
 $('#btnMini').onclick = () => toggleMini();
 // The lightning bolt (2.3.1): always Classic (stacked), except when Classic (stacked, No EQ) was the last layout
-// picked from the Layout menu: then that one, with the EQ hidden. (E under No EQ switches to Classic (stacked);
-// Reset layout, Ctrl+Alt+R, is unchanged and counts as Classic (stacked).)
+// picked from the Layout menu: then that one, with the EQ hidden. (E under No EQ switches to Classic (stacked).
+// 4.0.1: a new install and Reset layout, Ctrl+Alt+R, count as Classic (stacked, No EQ), so the bolt gives No EQ after them.)
 const boltPreset = () => ((WM.info.lastPreset || WM.info.preset) === 'classic-noeq' ? 'classic-noeq' : 'classic');
 const boltTitle = () => { $('#bRestore').title = `Back to the normal layout: ${boltPreset() === 'classic-noeq' ? 'Classic (stacked, No EQ)' : 'Classic (stacked)'}, every window docked under the player`; };
 boltTitle();
@@ -2762,15 +2807,29 @@ $('#pDlAll').onclick = (e) => { e.stopPropagation(); const r = $('#pDlAll').getB
 $('#vSpeed').onclick = (e) => { e.stopPropagation(); openSpeedMenu(); };
 $('#vCc').onclick = (e) => { e.stopPropagation(); openCcMenu(); };
 $('#pRem').onclick = removeSelected; $('#pClr').onclick = clearList;
+$('#pQueue').onclick = queueClear;      // 4.0.1
 $('#pUp').onclick = () => moveSelected(-1); $('#pDown').onclick = () => moveSelected(1);
 $('#stage').addEventListener('dblclick', (e) => { if (e.target === $('#stage') || e.target.closest('#artWrap')) toggleFullscreen(); });
 
+// 4.0.1: typing never triggers the player's keys: any text field (search, number, URL…), a drop-down list, editable
+// text, an open box (dialog[open]) or a tab being renamed. (Before: only plain text fields and text areas.)
+const KEY_NOT_TYPING = new Set(['range', 'checkbox', 'radio', 'button', 'submit', 'reset', 'color', 'file', 'image']);
+function typingIn(e) {
+  const t = e.target;
+  if (!t || !t.tagName) return false;
+  if (t.isContentEditable || t.tagName === 'TEXTAREA' || t.tagName === 'SELECT') return true;
+  return t.tagName === 'INPUT' && !KEY_NOT_TYPING.has(String(t.type).toLowerCase());
+}
 WM.onDocs('keydown', (e) => {
-  if (e.target.tagName === 'TEXTAREA' || e.target.tagName === 'INPUT' && e.target.type === 'text') return;
+  if (typingIn(e) || renamingTab >= 0) return;
   if ($('dialog[open]')) return;
   const kd = e.target.ownerDocument || e.target;
   if (kd === WM.doc('clip') && clipKey(e)) return;      // CLIP (2.3): Space / arrows / I / O while CLIP is the active window
   const k = e.key;
+  // 4.0.1: the playlist keys and the single letters only in the player's own windows (player, EQ, video, playlist),
+  // not in Settings, the Skin editor, CLIP, YOUTUBE or a menu / box window
+  const inPlayer = ['main', 'eq', 'video', 'playlist'].includes(WM.idOf(kd));
+  if (!inPlayer && !e.ctrlKey && (k.length === 1 && k !== ' ' || ['Delete', 'Enter', 'F2'].includes(k))) return;
   if (k === ' ' ) { e.preventDefault(); togglePlay(); }
   else if (k === 'ArrowRight' && !e.altKey) { e.preventDefault(); seekBy(e.shiftKey ? 30 : 5); }
   else if (k === 'ArrowLeft' && !e.altKey) { e.preventDefault(); seekBy(e.shiftKey ? -30 : -5); }
@@ -2796,7 +2855,9 @@ WM.onDocs('keydown', (e) => {
   else if (e.ctrlKey && k.toLowerCase() === 's') { e.preventDefault(); savePlaylistFile(); }
   else if (e.ctrlKey && k.toLowerCase() === 'l') { e.preventDefault(); loadPlaylistFile(); }
   else if (e.ctrlKey && !e.altKey && !e.shiftKey && k.toLowerCase() === 'm') { e.preventDefault(); toggleMini(); }   // mini mode (2.4)
-  else if (e.ctrlKey) return;
+  else if (e.ctrlKey || e.altKey || e.metaKey) return;
+  else if (k === 'j') { e.preventDefault(); if (!e.repeat) jumpOpen(); }                 // 4.0.1: Jump to file
+  else if (k === 'q') { e.preventDefault(); if (!e.repeat) queueToggleSelected(); }      // 4.0.1: Play next queue
   else if (k === 'z') prev(); else if (k === 'x') play(); else if (k === 'c') pause(); else if (k === 'v') stop(); else if (k === 'b') next(false);
   else if (['n', 'p', 'k', 'h'].includes(k.toLowerCase()) && !e.ctrlKey && !e.altKey && mdKey(k.toLowerCase())) { e.preventDefault(); }
   else if (k === ']') stepRate(1); else if (k === '[') stepRate(-1);
@@ -3090,6 +3151,92 @@ function openPop(build, anchor, above) {
   WM.popup(m, { doc: anchor.ownerDocument, x: r.left, y: r.bottom + 3, flipY: r.top, above: !!above });
 }
 function hidePop() { $('#popMenu').classList.add('hidden'); }
+
+// ------------------------------------------------------------------ Jump to file (4.0.1, Winamp's J)
+// A search box over the playlist for the tab on screen: every word typed must be in the title or the file name (case
+// and accents don't matter). ↑ ↓ / PageUp PageDown choose, Enter (or a click) plays it, Shift+Enter queues it (or
+// takes it out) and the box stays, Esc closes. It opens on the playing item (or the selection). At most JUMP_MAX rows.
+const JUMP_MAX = 200;
+const jumpNorm = (x) => String(x || '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase();
+function jumpOpen() {
+  const ti = S.tab, t = S.tabs[ti];
+  if (!t.items.length) { toast('This tab is empty: nothing to jump to', 1800); return; }
+  const mini = WM.body.contains('mini');
+  const anchor = !mini && WM.isShown('playlist') ? $('#tabs') : mini ? $('#miniBar') : $('#titlebar');
+  let q, box, head, none, more, hits = [], on = 0;
+  const hay = t.items.map(it => jumpNorm(`${it.title} ${it.path ? fileBase(it.path) : ''}`));
+  const start = S.tab === S.playTab && t.current >= 0 ? t.current : Math.max(0, S.anchor >= 0 && S.anchor < t.items.length ? S.anchor : t.items.findIndex(i => S.sel.has(i.id)));
+  const mark = (el, text, words) => {      // the typed words in amber (only where they match as typed, accents included)
+    const lo = text.toLowerCase(), spans = [];
+    for (const w of words) { const k = lo.indexOf(w); if (k >= 0) spans.push([k, k + w.length]); }
+    spans.sort((a, b) => a[0] - b[0]);
+    let at = 0;
+    for (const [a, b] of spans) { if (a < at) continue; el.append(text.slice(at, a)); const m = document.createElement('mark'); m.textContent = text.slice(a, b); el.append(m); at = b; }
+    el.append(text.slice(at));
+  };
+  const draw = (keepOn) => {
+    const words = jumpNorm(q.value).split(/\s+/).filter(Boolean);
+    const was = hits[on];
+    hits = []; for (let i = 0; i < hay.length; i++) if (words.every(w => hay[i].includes(w))) hits.push(i);
+    on = keepOn && was != null && hits.includes(was) ? hits.indexOf(was) : !words.length ? Math.max(0, hits.indexOf(start)) : 0;
+    head.textContent = `Jump to file · ${t.name}${words.length ? ` · ${hits.length} of ${t.items.length}` : ` · ${t.items.length}`}`;
+    box.replaceChildren();
+    const rawWords = q.value.toLowerCase().split(/\s+/).filter(Boolean);
+    hits.slice(0, JUMP_MAX).forEach((i, k) => {
+      const it = t.items[i];
+      const d = document.createElement('div'); d.className = `dm-item pm-row jump-row${k === on ? ' on' : ''}${S.tab === S.playTab && i === t.current ? ' playing' : ''}`;
+      d.dataset.k = k; d.title = it.path || it.url || '';
+      const n = document.createElement('span'); n.className = 'jn'; n.textContent = `${i + 1}.`;
+      const nm = document.createElement('span'); nm.className = 'nm'; mark(nm, it.title, rawWords);
+      const du = document.createElement('span'); du.className = 'jd'; du.textContent = it.live ? '' : fmtShort(it.duration);
+      d.append(n);
+      const qp = queuePos(it); if (qp) { const tg = document.createElement('span'); tg.className = 'tag q'; tg.textContent = `Q${qp}`; d.append(tg); }
+      d.append(nm, du);
+      d.onclick = () => { on = k; jumpGo(false); };
+      box.appendChild(d);
+    });
+    none.classList.toggle('hidden', hits.length > 0);
+    more.classList.toggle('hidden', hits.length <= JUMP_MAX);
+    more.textContent = `… and ${hits.length - JUMP_MAX} more: keep typing`;
+    show();
+  };
+  const show = () => { const r = box.children[on]; if (r) r.scrollIntoView({ block: 'nearest' }); };
+  const move = (d) => {
+    const n = Math.min(hits.length, JUMP_MAX); if (!n) return;
+    const rows = box.children; if (rows[on]) rows[on].classList.remove('on');
+    on = Math.max(0, Math.min(n - 1, on + d)); rows[on].classList.add('on'); show();
+  };
+  const jumpGo = (queue) => {
+    const i = hits[on]; if (i == null || S.tabs[ti] !== t) return;
+    const it = t.items[i];
+    if (queue) { queueToggle([it]); draw(true); return; }
+    hidePop();
+    if (S.tab !== ti) switchTab(ti);
+    S.sel = new Set([it.id]); S.anchor = i;
+    playIndex(i, 0, { tab: ti });
+  };
+  openPop(() => {
+    const m = $('#popMenu'); m.classList.add('wide');
+    head = document.createElement('div'); head.className = 'dm-sec'; m.appendChild(head);
+    q = document.createElement('input'); q.type = 'text'; q.className = 'pm-search'; q.placeholder = 'Type part of a title or file name'; q.spellcheck = false;
+    m.appendChild(q);
+    box = document.createElement('div'); box.className = 'pm-scroll jump-list'; m.appendChild(box);
+    none = document.createElement('div'); none.className = 'dm-note hidden'; none.textContent = 'Nothing in this tab matches.'; m.appendChild(none);
+    more = document.createElement('div'); more.className = 'dm-note hidden'; m.appendChild(more);
+    const keys = document.createElement('div'); keys.className = 'dm-note'; keys.textContent = '↑ ↓ choose · Enter play · Shift+Enter queue · Esc close'; m.appendChild(keys);
+    q.addEventListener('input', () => draw(false));
+    q.addEventListener('keydown', (e) => {
+      e.stopPropagation();
+      if (e.key === 'Escape') { e.preventDefault(); hidePop(); }
+      else if (e.key === 'Enter') { e.preventDefault(); jumpGo(e.shiftKey); }
+      else if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { e.preventDefault(); move(e.key === 'ArrowDown' ? 1 : -1); }
+      else if (e.key === 'PageDown' || e.key === 'PageUp') { e.preventDefault(); move(e.key === 'PageDown' ? 10 : -10); }
+    });
+    draw(false);
+  }, anchor);
+  setTimeout(() => { q.focus(); show(); }, 0);
+  WM.jump = { q: () => q, hits: () => hits.slice(), on: () => on };      // for the tests
+}
 WM.onDocs('mousedown', (e) => { const m = $('#popMenu'); if (!m.contains(e.target) && !(m.anchor && m.anchor.contains(e.target))) hidePop(); });
 
 // ------------------------------------------------------------------ resume where you left off
@@ -7102,7 +7249,8 @@ function setSearch(q) {
       const opts = [...r.querySelectorAll('option')].map(o => o.textContent).join(' ');
       const head = r.closest('.set-two > div') ? (r.closest('.set-two > div').querySelector('h4') || {}).textContent || '' : '';
       const txt = `${secName} ${head} ${r.textContent} ${opts} ${r.dataset.k || ''} ${[...r.querySelectorAll('[title]')].map(e => e.title).join(' ')}`.toLowerCase();
-      const ok = words.every(w => txt.includes(w)) && !!r.querySelector('.set-lbl').textContent.trim();
+      const lb = r.querySelector('.set-lbl, .set-txt');       // 4.0.1: the tip row has text, not a label (it threw on "s", "x", "tip"…)
+      const ok = words.every(w => txt.includes(w)) && !!(lb && lb.textContent.trim());
       r.classList.toggle('set-hide', !ok); if (ok) n++;
     }
     for (const h of s.querySelectorAll('h4, .set-note')) h.classList.add('set-hide');
@@ -7607,16 +7755,28 @@ function seekPct() {
   const d = currentDuration(), t = currentTime();
   return status === 'stopped' || !d ? 0 : Math.min(1000, Math.round(t / d * 1000));
 }
+// 4.0.1: each loop stops while its window is off screen (minimized, hidden, in the tray: windows.js tells us,
+// WM.onScreen) and starts again when it's back (loopsWake). Paused or stopped, once the spectrum has fallen flat,
+// the player's loop draws 4 times a second (enough for the clock's blink) instead of every frame.
+const LOOP = { main: false, video: false, md: false };
+const LOOPN = { main: 0, video: 0, md: 0 };      // frames drawn, for the tests (window.__phosphor.loops)
+const SLOW_MS = 250;
+const visFlat = () => status !== 'playing' && (visMode !== 0 || (levels.every(v => v < 0.004) && peaks.every(v => v <= 1)));   // bars fallen (the scope is a flat line)
 function tick(ts) {
+  if (!WM.onScreen.main) { LOOP.main = false; return; }
+  LOOPN.main++;
   if (ts - lastUi > 120) {
     lastUi = ts;
     if (!seeking) $('#pos').value = seekPct();
     drawClock();
   }
   drawVis();
-  requestAnimationFrame(tick);
+  if (visFlat() && !seeking) setTimeout(() => requestAnimationFrame(tick), SLOW_MS);
+  else requestAnimationFrame(tick);
 }
 function tickVideo(ts) {
+  if (!WM.onScreen.video) { LOOP.video = false; return; }
+  LOOPN.video++;
   if (ts - lastVid > 120) {
     lastVid = ts;
     if (!seeking) {
@@ -7630,6 +7790,19 @@ function tickVideo(ts) {
   drawBigVis();
   VW().requestAnimationFrame(tickVideo);
 }
+function loopsWake() {
+  if (WM.onScreen.main && !LOOP.main) { LOOP.main = true; requestAnimationFrame(tick); }
+  if (WM.onScreen.video && !LOOP.video) { LOOP.video = true; VW().requestAnimationFrame(tickVideo); }
+  if (WM.onScreen.video && MD.active && !LOOP.md) { LOOP.md = true; mdSize(true); MD.lastSwitch = performance.now(); VW().requestAnimationFrame(mdFrame); }
+}
+WM.onScreenChange = loopsWake;
+// a missed "back on screen" (a window manager that doesn't say) must never leave the visualizer frozen: while a
+// loop is stopped, ask every 2 s
+setInterval(async () => {
+  if (LOOP.main && LOOP.video && (LOOP.md || !MD.active)) return;
+  const v = await P.wmOnScreen().catch(() => null);
+  if (v) { WM.onScreen = { ...WM.onScreen, ...v }; loopsWake(); }
+}, 2000);
 setInterval(() => { blink = !blink; }, 500);
 
 // ------------------------------------------------------------------ boot
@@ -7700,7 +7873,7 @@ setInterval(() => { blink = !blink; }, 500);
       resumeAtBoot = pit || null;
       if (S.startMode === 'top') bootFromStart = pit || null;
     }
-  }
+  } else if ((WM.info.lastPreset || WM.info.preset) === 'classic-noeq') S.eq.panel = 'hidden';   // 4.0.1: a new install starts in Classic (stacked, No EQ)
   // History tabs: first in the tab strip, YT History then X History (each made on its first run while
   // recording is on), only their own kind of item in them; there's always an ordinary tab too
   {
@@ -7722,8 +7895,8 @@ setInterval(() => { blink = !blink; }, 500);
   renderSpeed(); renderCc(); updateDlInfo(); renderVisPanel();
   if (WM.info.miniAtStart) { await P.setMini(true); WM.body.add('mini'); renderMini(); $('#btnMini').title = 'Back to the full player (Ctrl+M)'; }   // quit in mini mode (2.4)
   syncWindows({ reflow: false });      // first layout: the windows appear where they were last time
-  requestAnimationFrame(tick); VW().requestAnimationFrame(tickVideo);
+  loopsWake();     // the player's loops (4.0.1: they stop while their window is off screen)
   const info = await P.info();
   if (info.pendingOpen && info.pendingOpen.length) await openPaths(info.pendingOpen);
-  window.__phosphor = { __md: () => MD.viz, __mdLoad: (n) => mdLoad(n, 0), newTab, switchTab, closeTab, sendSelectedToTab, renameTab, curItem, __audio: () => ({ actx, analyser, eqNodes }), openDownloadsManager, dlmRefresh, DLM, verifyLocalCopies, setRate, pickSub, subsState: () => SUBS, downloadAll, recordResume, __mediaKey: mediaKey, get dlBatch() { return dlBatch; }, __eqNodes: eqNodes, loadEqPreset, setEqPanel, __markLive: (i, v) => markLive(S.items[i], v), __ytError: (code) => { engine = 'youtube'; onYtError({ data: code }); }, S, playIndex, addUrls, addPaths, next, prev, stop, play, pause, seekTo, setVolume, toggleMini, toggleFullscreen, syncWindows, WM, get engine() { return engine; }, get status() { return status; }, currentTime, currentDuration, L };
+  window.__phosphor = { loops: { n: LOOPN, on: LOOP }, __md: () => MD.viz, __mdLoad: (n) => mdLoad(n, 0), newTab, switchTab, closeTab, sendSelectedToTab, renameTab, curItem, __audio: () => ({ actx, analyser, eqNodes }), openDownloadsManager, dlmRefresh, DLM, verifyLocalCopies, setRate, pickSub, subsState: () => SUBS, downloadAll, recordResume, __mediaKey: mediaKey, get dlBatch() { return dlBatch; }, __eqNodes: eqNodes, loadEqPreset, setEqPanel, __markLive: (i, v) => markLive(S.items[i], v), __ytError: (code) => { engine = 'youtube'; onYtError({ data: code }); }, S, playIndex, addUrls, addPaths, next, prev, stop, play, pause, seekTo, setVolume, toggleMini, toggleFullscreen, syncWindows, WM, get engine() { return engine; }, get status() { return status; }, currentTime, currentDuration, L };
 })();

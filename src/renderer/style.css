@@ -104,6 +104,8 @@ input[type=range]:focus { outline: none; }
 .dir-path { flex: 1; font: var(--fs-m) var(--font-lcd); color: var(--green); background: var(--black); border: 1px solid var(--line-dim); padding: 4px 6px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; user-select: text; }
 .dir-row button { background: var(--btn-green); color: var(--ink-green); border: 1px solid var(--line-green); padding: 4px 10px; border-radius: 3px; }
 #list li .tag.dl { color: var(--amber); }
+/* 4.0.1: the Play next queue (Q1, Q2…; "Q 3 ✕"): the row's / button's own colour, readable in every skin */
+.pb.pqueue { white-space: nowrap; flex: none; }
 #list li .tag.saved { color: var(--info-75); }
 #list li.sel .tag:not(.live) { color: var(--list-sel-ink); }   /* tags stay readable on the selection colour (every skin) */
 #list li .tag.ytm { color: var(--danger-74); }
@@ -370,6 +372,12 @@ body.fs #subs { bottom: 9%; }
 #popMenu .pm-search::placeholder { color: var(--base-42); }
 #popMenu .pm-row { display: flex; align-items: center; gap: 8px; }
 #popMenu .pm-row .nm { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+#popMenu .jump-list { max-height: 300px; }      /* a fixed height: the popup window is sized from its content */
+#popMenu .jump-row .jn, #popMenu .jump-row .jd { flex: none; font-variant-numeric: tabular-nums; }      /* 4.0.1: Jump to file (J) */
+#popMenu .jump-row.on { background: var(--pl-sel); color: var(--menu-hover-ink); }
+#popMenu .jump-row.playing .nm { font-weight: bold; }
+#popMenu .jump-row mark { background: none; color: inherit; font-weight: bold; text-decoration: underline; text-underline-offset: 2px; }
+#popMenu .jump-row .tag.q { flex: none; font: bold var(--fs-xs)/13px var(--font-label); padding: 0 3px; border: 1px solid currentColor; border-radius: 2px; }
 #popMenu .pm-star { flex: none; color: var(--base-47); font-size: var(--fs-l); line-height: 1; padding: 0 2px; cursor: pointer; }
 #popMenu .pm-star:hover { color: var(--amber); }
 #popMenu .pm-star.on { color: var(--amber); text-shadow: 0 0 4px var(--warn-60-a60); }

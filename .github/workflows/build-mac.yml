@@ -6,8 +6,9 @@ name: build-mac
 
 on:
   push:
-    branches: [mac-port]
-  workflow_dispatch:          # (GitHub shows the "Run workflow" button once this file is on the default branch)
+    branches: [main, 'dev/**']   # 4.0.1: main and the dev/<version> branches (mac-port is retired)
+  pull_request:                  # a .dmg for pull requests too (read-only token, no secrets used)
+  workflow_dispatch:             # the "Run workflow" button on the Actions tab
 
 permissions:
   contents: read

@@ -96,6 +96,7 @@
     return null;
   };
   WM.$$ = (sel) => WM.docs.flatMap(d => [...d.querySelectorAll(sel)]);
+  WM.onScreen = { main: true, video: true };     // 4.0.1: windows.js onScreenNow
   WM.onDocs = (type, fn, opts) => { for (const d of WM.docs) d.addEventListener(type, fn, opts); };
   WM.onWins = (type, fn, opts) => { for (const id of PANELS) if (WM.wins[id]) WM.wins[id].addEventListener(type, fn, opts); };
   // <body> classes (fs, mini, audvis…) are kept the same in every window.
@@ -192,6 +193,9 @@
       for (const [id, edge] of v || []) { const f = WM.frame(id); if (f) f.classList.add(`snap-${edge}`); }
     } else if (ch === 'wm:layout') {
       WM.info = { ...WM.info, ...v };
+    } else if (ch === 'wm:onscreen') {        // 4.0.1: the player / the video window off screen or back (app.js)
+      WM.onScreen = { ...WM.onScreen, ...v };
+      if (WM.onScreenChange) WM.onScreenChange();
     } else if (ch === 'wm:closed') {
       // Alt+F4: a panel acts like its ✕ button, a dialog is cancelled, a menu closes
       if (v === 'dialog') { if (dlgDoc) for (const d of [...dlgDoc.querySelectorAll('dialog[open]')]) d.close('cancel'); }
@@ -242,8 +246,9 @@
   WM.presetNames = PRESET_NAMES;      // 2.9.2: Settings → Look → Window layout
   WM.preset = async (name) => { if (WM.beforePreset) await WM.beforePreset(name); WM.info = await P.wmPreset(name); };
   // Reset layout: every window back, unshaded, stacked on the main screen. Rescues off-screen windows.
+  // 4.0.1: as a new install has it, Classic (stacked, No EQ): the EQ window closes (E brings it back).
   WM.reset = async () => {
-    if (WM.onReset) await WM.onReset();
+    if (WM.onReset) await WM.onReset({ reset: true });
     WM.info = await P.wmPreset('reset');
   };
 

@@ -1302,6 +1302,7 @@ function registerIpc() {
   ipcMain.handle('wm:preset', safe((_e, name) => wm.preset(String(name))));
   ipcMain.handle('wm:option', safe((_e, key, value) => wm.setOption(String(key), value)));
   ipcMain.handle('wm:info', safe(() => wm.info()));
+  ipcMain.handle('wm:onscreen', safe(() => wm.onScreenNow()));     // 4.0.1 (app.js: the loops' check while stopped)
   ipcMain.on('wm:popup', safe((_e, o) => { if (o && typeof o === 'object') wm.showPopup(o); }));
   ipcMain.on('wm:popup-size', safe((_e, o) => { if (o && typeof o === 'object') wm.resizePopup(o); }));
   ipcMain.on('wm:popup-hide', safe(() => wm.hidePopup()));

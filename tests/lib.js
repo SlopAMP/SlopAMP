@@ -19,7 +19,9 @@ async function launch(H, opts = {}) {
   fs.mkdirSync(path.join(H, PROFILE, 'tools'), { recursive: true });
   if (process.env.SLOPAMP_YTDLP) { const t = path.join(H, PROFILE, 'tools/yt-dlp'); fs.copyFileSync(process.env.SLOPAMP_YTDLP, t); fs.chmodSync(t, 0o755); }
   const stateFile = path.join(H, PROFILE, 'slopamp-state.json');
-  if (!opts.keep || !fs.existsSync(stateFile)) fs.writeFileSync(stateFile, JSON.stringify({ update: { mode: 'off' }, ytdlpUpdatedAt: Date.now() }));
+  // 4.0.1: a new install starts in Classic (stacked, No EQ); the tests start as before, in Classic (stacked) with the
+  // EQ window open, unless opts.fresh (no layout saved at all, as a new install)
+  if (!opts.keep || !fs.existsSync(stateFile)) fs.writeFileSync(stateFile, JSON.stringify({ update: { mode: 'off' }, ytdlpUpdatedAt: Date.now(), ...(opts.fresh ? {} : { layout: { preset: 'classic' } }) }));
   const env = { ...process.env, HOME: H, PHOSPHOR_DEV: '1', ...(MAC ? { CFFIXED_USER_HOME: H } : {}) };
   for (const k of ['HTTPS_PROXY', 'HTTP_PROXY', 'https_proxy', 'http_proxy']) delete env[k];
   // 3.2.0: SlopAMP runs on X11 (main.js); on a Wayland desktop the tests stay on xvfb's display, not the real one

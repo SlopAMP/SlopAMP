@@ -1,5 +1,16 @@
 # Changelog
 
+## 4.0.1 — not released yet
+
+Two classic Winamp keys, a lighter player when it's out of sight, and a calmer first start.
+
+- **J: Jump to file.** A search box over the playlist for the tab on screen. Type part of a title or file name (every word counts; case and accents don't matter), choose with ↑ ↓, Enter plays it, Shift+Enter queues it, Esc closes.
+- **Q: Play next.** Queues the selected items to play next, in order, before the rest of the playlist (and before shuffle picks). Queued rows show Q1, Q2…, the playlist bar shows "Q 3 ✕" (✕ clears the queue), and right-click has Play next / Remove from queue / Clear queue. Q again takes items out. A queued item plays from its own tab, and the playlist then goes on after it; Repeat one keeps the song going until Next. The queue lasts until SlopAMP closes, as in Winamp.
+- **Lighter when out of sight.** The visualizer, the clock and the seek bar stop drawing while their window is minimized, hidden or in the tray (menu bar on a Mac), and pick up again when it's back. Paused or stopped, the player draws a few times a second instead of every frame. Less CPU and battery when SlopAMP sits in the background.
+- **A new install starts in Classic (stacked, No EQ).** The EQ window starts closed; E (or the EQ button) brings it back. Reset layout (Ctrl+Alt+R) now gives this layout too. Layouts you already have don't change, and when SlopAMP brings windows back from a screen that's gone, the EQ stays open or closed as it was.
+- **Typing never triggers a shortcut.** The one-letter keys (and Delete, Enter, F2) no longer fire while you type in any search or number field, a drop-down list, or while a tab is being renamed, and only in the player's own windows (not in Settings, the Skin editor, CLIP or YOUTUBE).
+- **Fixed:** typing some words in Settings' search (such as "s", "x" or "tip") stopped the search with an error.
+
 ## 4.0.0 — released Dec 12, 2026
 
 The first macOS version of SlopAMP, for Apple silicon and Intel Macs (macOS 13 or later), with the same player and features as on Windows and Linux. Mac port by @lalomorales22. Also 15 new built-in Holiday & Seasonal skins on every platform.

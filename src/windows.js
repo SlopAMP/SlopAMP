@@ -90,6 +90,10 @@ class WindowManager {
       return out;
     }
     // First launch of 1.3 (or a broken layout): the classic stack, where the old single window was.
+    // 4.0.1: a new install (no layout, no older single window) starts in Classic (stacked, No EQ): the EQ window is
+    // hidden (app.js) and the video window sits right under the player; E brings the EQ back as Classic (stacked).
+    const fresh = !l && !legacy;
+    if (fresh) out.preset = out.lastPreset = 'classic-noeq';
     const wa = screen.getPrimaryDisplay().workArea;
     const w = legacy && Number.isFinite(legacy.width) ? Math.max(420, Math.min(legacy.width, wa.width)) : DEF.w;
     let x = legacy && Number.isFinite(legacy.x) ? legacy.x : Math.round(wa.x + (wa.width - w) / 2);
@@ -99,7 +103,7 @@ class WindowManager {
     let cy = y;
     for (const id of STACK) {
       const h = id === 'video' ? vidH : id === 'playlist' ? plH : DEF[id];
-      out.windows[id] = { x, y: cy, w, h }; cy += h;
+      out.windows[id] = { x, y: cy, w, h }; if (!(fresh && id === 'eq')) cy += h;
     }
     for (const id of FLOAT) out.windows[id] = this.floatSpot(out.windows, id);
     return out;
@@ -223,6 +227,7 @@ class WindowManager {
           .then((r) => { if (r !== 'ok') this.log('video window: skip taskbar:', r); }, (e) => this.log('video window: skip taskbar failed:', e.message));
       });
     }
+    if (id === 'main' || id === 'video') this.watchShown(win);     // 4.0.1
     if (id === 'main') { this.watch(id, win); win.on('focus', () => this.dialogUp()); if (this.layout.onTop) win.setAlwaysOnTop(true); if (this.mac) this.macPanels(win); return; }
     if (!PANELS.includes(id) && !HOSTS.includes(id)) return;
     win.setMenu(null);
@@ -266,6 +271,20 @@ class WindowManager {
     const f = BrowserWindow.getFocusedWindow();
     for (const id of PANELS) { const w = this.wins.get(id); if (w && !w.isDestroyed() && w.isVisible() && w !== f && !w.isFullScreen()) w.moveTop(); }
     if (f && !f.isDestroyed() && [...this.wins.values()].includes(f)) f.moveTop();
+  }
+  // 4.0.1: the page hears when the player or the video window goes off screen (minimized, hidden, in the tray) and
+  // comes back, so the visualizer, the clock and the seek bar stop drawing meanwhile (app.js). Chromium's own
+  // throttling is off (main.js: backgroundThrottling false, so sound and video never stall), so it can't be relied on.
+  watchShown(win) {
+    const send = () => { clearTimeout(this.shownT); this.shownT = setTimeout(() => this.toRenderer('wm:onscreen', this.onScreenNow()), 40); };
+    for (const ev of ['minimize', 'restore', 'hide', 'show', 'enter-full-screen', 'leave-full-screen']) win.on(ev, send);
+  }
+  // The video window counts as off screen while the player is minimized or hidden too (Windows and GNOME take the
+  // player's own windows away with it, macOS hides them: see macPanels), except in fullscreen.
+  onScreenNow() {
+    const up = (id) => { const w = this.wins.get(id); return !!w && !w.isDestroyed() && w.isVisible() && !w.isMinimized(); };
+    const v = this.wins.get('video'), fs = !!v && !v.isDestroyed() && v.isFullScreen();
+    return { main: up('main'), video: up('video') && (up('main') || fs) };
   }
   toRenderer(ch, ...a) { const m = this.wins.get('main'); if (m && !m.isDestroyed()) m.webContents.send(ch, ...a); }
   // Follow moves/resizes the user makes outside our own drag code (window edges, Win+arrow keys).
@@ -441,7 +460,7 @@ class WindowManager {
       }
       if (!moved) break;
     }
-    if (!this.allOnScreen()) { this.log('layout was off screen; resetting it'); this.preset('reset'); }
+    if (!this.allOnScreen()) { this.log('layout was off screen; resetting it'); this.preset('rescue'); }
     this.applyAll();
     for (const id of PANELS) {
       const w = this.wins.get(id);
@@ -455,7 +474,7 @@ class WindowManager {
       screen.on('display-metrics-changed', () => this.rescue());
     }
   }
-  rescue() { setTimeout(() => { if (!this.allOnScreen()) { this.log('a window ended up off screen; resetting the layout'); this.preset('reset'); } }, 500); }
+  rescue() { setTimeout(() => { if (!this.allOnScreen()) { this.log('a window ended up off screen; resetting the layout'); this.preset('rescue'); } }, 500); }
   // A window counts as on screen when a decent piece of its title bar is on some display.
   onScreen(r) {
     return screen.getAllDisplays().some(d => {
@@ -587,16 +606,23 @@ class WindowManager {
 
   // ---------- presets, reset, options ----------
   // classic: everything stacked under the player · side: playlist to the right of the player column ·
-  // bigvis: a large video/visualizer to the right · reset: classic, default sizes, on the main screen.
+  // bigvis: a large video/visualizer to the right · reset: default sizes, on the main screen, as a new install has
+  // it: Classic (stacked, No EQ) since 4.0.1 (app.js hides the EQ window first) ·
+  // rescue (windows off screen, a monitor unplugged): the same, but the EQ window stays as it is, and so does the
+  // layout's name (Classic (stacked), or No EQ when that was the last layout picked)
   preset(name) {
-    if (!['reset', ...PRESETS].includes(name)) return this.info();
+    if (!['reset', 'rescue', ...PRESETS].includes(name)) return this.info();
+    const rescue = name === 'rescue';
+    const resetTo = rescue ? (this.layout.lastPreset === 'classic-noeq' ? 'classic-noeq' : 'classic') : 'classic-noeq';
+    if (rescue) name = 'reset';
     const W = this.layout.windows;
     const mainR = this.rect('main');
     const disp = name === 'reset' ? screen.getPrimaryDisplay() : screen.getDisplayMatching({ x: mainR.x, y: mainR.y, width: mainR.w, height: Math.max(20, mainR.h) });
     const wa = disp.workArea;
     let w = Math.max(MIN.main[0], mainR.w);
     if (name === 'reset') { w = DEF.w; W.video.h = DEF.video; W.playlist.h = DEF.playlist; W.video.w = w; W.playlist.w = w; }
-    const on = (id) => this.visible[id] || name === 'reset';
+    // reset brings every window back (in the geometry), but the EQ: hidden by Reset layout, as it is on a rescue
+    const on = (id) => (id === 'eq' ? !(name === 'reset' && !rescue) && this.visible.eq : this.visible[id] || name === 'reset');
     const free = (id) => on(id) && !FIT.has(id) && !this.shade[id];            // windows whose height we may change
     const H = (id) => (!on(id) ? 0 : FIT.has(id) || this.shade[id] ? this.fitH[id] || DEF[id] : W[id].h);
     // make a column fit the screen height by shrinking its resizable windows
@@ -648,8 +674,8 @@ class WindowManager {
       if (this.visible[id]) { W[id].x += dx; W[id].y += dy; }        // a floating window moves along only when it's showing
       if (!this.onScreen(this.rect(id))) Object.assign(W[id], this.floatSpot(W, id));
     }
-    this.layout.preset = name === 'reset' ? 'classic' : name;
-    this.layout.lastPreset = this.layout.preset;          // Reset layout counts as Classic (stacked): everything back, EQ too
+    this.layout.preset = name === 'reset' ? resetTo : name;
+    this.layout.lastPreset = this.layout.preset;          // Reset layout counts as Classic (stacked, No EQ) (4.0.1; before: Classic (stacked))
     if (this.started) this.applyAll();
     this.persist();
     const info = this.info();

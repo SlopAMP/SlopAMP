@@ -77,6 +77,7 @@ contextBridge.exposeInMainWorld('phosphor', {
   wmPreset: (name) => ipcRenderer.invoke('wm:preset', name),
   wmOption: (key, value) => ipcRenderer.invoke('wm:option', key, value),
   wmInfo: () => ipcRenderer.invoke('wm:info'),
+  wmOnScreen: () => ipcRenderer.invoke('wm:onscreen'),
   wmPopup: (o) => ipcRenderer.send('wm:popup', o),
   wmPopupSize: (o) => ipcRenderer.send('wm:popup-size', o),
   wmPopupHide: () => ipcRenderer.send('wm:popup-hide'),
@@ -85,7 +86,7 @@ contextBridge.exposeInMainWorld('phosphor', {
   wmDialogHide: () => ipcRenderer.send('wm:dialog-hide'),
   wmDialogFront: () => ipcRenderer.send('wm:dialog-front'),     // 2.9.6
   wmDialogDrag: (phase) => ipcRenderer.send('wm:dialog-drag', phase),
-  onWm: (cb) => { for (const ch of ['wm:snap', 'wm:layout', 'wm:closed', 'wm:popup-blur']) ipcRenderer.on(ch, (_e, v) => cb(ch, v)); },
+  onWm: (cb) => { for (const ch of ['wm:snap', 'wm:layout', 'wm:closed', 'wm:popup-blur', 'wm:onscreen']) ipcRenderer.on(ch, (_e, v) => cb(ch, v)); },
   info: () => ipcRenderer.invoke('app:info'),
   updGet: () => ipcRenderer.invoke('upd:get'),
   updCheck: () => ipcRenderer.invoke('upd:check'),
