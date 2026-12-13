@@ -1076,6 +1076,7 @@ body.mini .win[data-win="main"] > .frame-tb, body.mini #deck, body.mini #updBar,
 .set-c { flex: none; display: flex; align-items: center; gap: 6px; flex-wrap: wrap; justify-content: flex-end; max-width: 60%; }
 .set-c select, .set-c input[type=number] { background: var(--field-bg); color: var(--field-ink); border: 1px solid var(--vctl-line); padding: 3px 6px; font: var(--fs-m) var(--font-ui); color-scheme: var(--color-scheme); outline: none; }
 .set-c select:disabled { opacity: .5; }
+#setAudioOut { max-width: 250px; }     /* 4.1.0: device names can be long */
 .set-c button, .set-foot button { background: var(--menu-bg); color: var(--ink-menu); border: 1px solid var(--vctl-line); padding: 3px 9px; font: var(--fs-m) var(--font-ui); cursor: pointer; }
 .set-c button:hover, .set-foot button:hover { border-color: var(--line-green); color: var(--menu-accent); }
 .set-c button:disabled { opacity: .5; cursor: default; }

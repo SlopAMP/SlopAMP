@@ -64,6 +64,7 @@ const S = {
   startMode: 'spot',   // 2.9.2 Settings → General → Open where you left off: spot (the last item, same spot) | top | none
   askCloseDl: true,    // 2.9.2 Settings → General → Ask before closing while something downloads
   skipSecs: 10,        // 2.9.2 Settings → Playback → Skip countdown (0 = off)
+  audioOut: null,      // 4.1.0 Sound output: null = System default, or { label } (saved by name: the ids change every launch)
   clipPreset: 0,       // 2.9.4 CLIP: the length preset used last (s), underlined
   clipGif: null,       // 2.9.4 CLIP: GIF width / fps / loop / colours (null: 480, 15, loops, 256)
   xAccount: null,      // 2.9.5: 'free' | 'premium' (null: not asked yet; counts as Free)
@@ -1171,10 +1172,92 @@ function ensureAudioGraph() {
     let node = src; node.connect(eqNodes.pre); node = eqNodes.pre;
     for (const b of eqNodes.bands) { node.connect(b); node = b; }
     node.connect(analyser); analyser.connect(actx.destination);
+    if (AO.cur) actx.setSinkId(AO.cur).catch(() => aoApply());     // 4.1.0: the chosen sound output
     applyEq();
     freq = new Uint8Array(analyser.frequencyBinCount);
   } catch (e) { console.warn('audio graph', e); }
 }
+// ------------------------------------------------------------------ 4.1.0: Sound output (which device SlopAMP plays to)
+// SlopAMP's own sound (files, downloads, X, radio) goes through the EQ's AudioContext, so the output is switched there
+// (actx.setSinkId); CLIP's previews play outside it and are switched each. YouTube streaming (the player's YouTube
+// iframe, the YOUTUBE window) is YouTube's own page: it can't be switched and stays on System default.
+// The choice is saved by the device's name: Chromium's device ids depend on the page's address, whose port changes
+// every launch. A saved device that's gone (unplugged): System default meanwhile, with a toast; back when it returns.
+const AO = { cur: '', list: [], missing: false, t: 0 };
+const aoName = () => (S.audioOut && S.audioOut.label) || '';
+async function aoDevices() {
+  try {
+    return (await navigator.mediaDevices.enumerateDevices())
+      .filter(d => d.kind === 'audiooutput' && d.deviceId && d.deviceId !== 'default' && d.deviceId !== 'communications' && d.label);
+  } catch (_) { return []; }
+}
+// One switch at a time (two at once can abort each other); one more try after an abort. The player's <video> itself
+// is switched only before the EQ's graph exists: once it feeds the AudioContext, Chromium refuses (AbortError), and
+// its sound reaches the speakers through the AudioContext anyway.
+function aoSet(id) {
+  const run = async () => {
+    const targets = [actx || video, $('#clipVideo'), $('#clipNsAudio')].filter(o => o && o.setSinkId && o.sinkId !== id);
+    for (const o of targets) {
+      try { await o.setSinkId(id); } catch (e) { if (e && e.name === 'AbortError') await o.setSinkId(id); else throw e; }
+    }
+    AO.cur = id;
+  };
+  const p = (AO.q || Promise.resolve()).catch(() => {}).then(run);
+  AO.q = p;
+  return p;
+}
+// Finds the saved device and plays to it (or to System default); quiet: no toasts (a choice just made: aoPick says it).
+// Returns 'ok', 'missing' (not connected) or 'failed' (it refused).
+async function aoApply(quiet) {
+  AO.list = await aoDevices();
+  const want = aoName(), dev = want ? AO.list.find(d => d.label === want) : null;
+  const was = AO.missing;
+  AO.missing = !!want && !dev;
+  try { await aoSet(dev ? dev.deviceId : ''); } catch (e) {
+    console.warn('sound output', want, e);
+    AO.missing = !!want;
+    if (!quiet) toast(`Couldn’t play to ${want} — playing on System default.`, 3500);
+    try { await aoSet(''); } catch (_) {}
+    aoRender(); return 'failed';
+  }
+  if (!quiet && want && AO.missing && !was) toast(`${want} isn’t connected — playing on System default.`, 3500);
+  if (!quiet && want && was && !AO.missing) toast(`Playing on ${want} again.`, 2200);
+  aoRender();
+  return AO.missing ? 'missing' : 'ok';
+}
+function aoPick(label) {
+  S.audioOut = label ? { label: String(label).slice(0, 200) } : null;
+  saveSoon(); AO.missing = false;
+  return aoApply(true).then((r) => {
+    if (r === 'failed') toast(`Couldn’t play to ${label} — playing on System default.`, 3500);
+    else if (r === 'missing') toast(`${label} isn’t connected — playing on System default.`, 3500);
+  });
+}
+// the Settings row and the tray's Sound output submenu
+function aoRender() {
+  const want = aoName(), sel = $('#setAudioOut');
+  if (sel) {
+    const rows = [['', 'System default'], ...AO.list.map(d => [d.label, d.label])];
+    if (want && !AO.list.some(d => d.label === want)) rows.push([want, `${want} (not connected)`]);
+    sel.innerHTML = rows.map(([v, l]) => `<option value="${htmlEsc(v)}">${htmlEsc(l)}</option>`).join('');
+    sel.value = want;
+  }
+  P.aoTray({ cur: want, missing: AO.missing, labels: AO.list.map(d => d.label) });
+}
+// right-click on a volume control: the devices, ✓ on the one in use
+async function aoMenu(e) {
+  e.preventDefault(); e.stopPropagation();
+  AO.list = await aoDevices();
+  const want = aoName(), mark = (on) => (on ? '\u2713 ' : '\u2003 ');
+  const rows = [['Sound output', () => {}, true],
+    [mark(!want) + 'System default', () => aoPick(null)],
+    ...AO.list.map(d => [mark(d.label === want) + d.label, () => aoPick(d.label)])];
+  if (want && !AO.list.some(d => d.label === want)) rows.push([mark(true) + `${want} (not connected)`, () => {}, true]);
+  rows.push(null, ['Sound settings\u2026', () => setOpen('playback')]);
+  showCtxMenu(rows, e.clientX, e.clientY, e.target.ownerDocument);
+}
+navigator.mediaDevices.addEventListener('devicechange', () => { clearTimeout(AO.t); AO.t = setTimeout(() => aoApply(), 400); });
+P.onAoPick((label) => aoPick(label));
 const visCtx = $('#vis').getContext('2d');
 const BARS = 19; const levels = new Float32Array(BARS); const peaks = new Float32Array(BARS);
 let visMode = 0; // 0 bars, 1 scope, 2 off
@@ -2854,6 +2937,7 @@ $('#vMute').onclick = () => setMuted(!S.muted);
   w.addEventListener('wheel', (e) => { e.preventDefault(); setVolume(S.volume + (e.deltaY < 0 ? 5 : -5)); });
 })();
 $('#vol').addEventListener('wheel', (e) => { e.preventDefault(); setVolume(S.volume + (e.deltaY < 0 ? 5 : -5)); });
+for (const id of ['#vol', '#miniVol', '#wedge']) $(id).addEventListener('contextmenu', aoMenu);     // 4.1.0: Sound output
 // seek bars
 let seeking = false;
 for (const id of ['#pos', '#seek']) {
@@ -7342,6 +7426,7 @@ async function setPaint() {
   $('#setStart').value = S.startMode; $('#setAskClose').checked = S.askCloseDl; setXAcctSel();
   // Playback
   $('#setRemaining').checked = !!S.remaining; $('#setSkip').value = String(S.skipSecs); $('#setEq').checked = !!S.eq.on;
+  aoDevices().then((l) => { AO.list = l; aoRender(); });
   // Downloads
   $('#dlFmtSel').value = dlDefault(); $('#setMp3').value = S.mp3q; $('#setWarn').value = String(S.dlWarn);
   roomPaintSettings();
@@ -7383,6 +7468,7 @@ $('#setStart').onchange = (e) => { S.startMode = ['spot', 'top', 'none'].include
 $('#setAskClose').onchange = (e) => { S.askCloseDl = e.target.checked; saveNow(); };
 // Playback
 $('#setRemaining').onchange = (e) => { S.remaining = e.target.checked; saveSoon(); drawClock(); };
+$('#setAudioOut').onchange = (e) => aoPick(e.target.value || null);
 $('#setSkip').onchange = (e) => { const n = +e.target.value; S.skipSecs = [0, 5, 10, 15, 30].includes(n) ? n : 10; saveSoon(); };
 $('#setEq').onchange = (e) => { S.eq.on = e.target.checked; applyEq(); renderEq(); saveSoon(); };
 // Downloads
@@ -7798,7 +7884,7 @@ function stateSnapshot() {
     tabs: S.tabs.map(t => ({ id: t.id, name: t.name, current: t.current >= 0 || !bootLast || t !== PT() ? t.current : t.items.indexOf(bootLast), src: t.src || undefined, items: t.items.map(({ id, type, path, url, vid, music, live, title, duration, hasVideo, noEmbed, start, localVideo, localAudio, at }) => ({ id, type, path, url, vid, music, live, title, duration, hasVideo, noEmbed, start, localVideo, localAudio, at })) })),
     tab: S.tab, playTab: S.playTab, vis: S.vis, volume: S.volume, muted: S.muted, shuffle: S.shuffle, repeat: S.repeat,
     showVideo: S.showVideo, showPlaylist: S.showPlaylist, plShade: S.plShade, vidShade: S.vidShade, remaining: S.remaining, plHeight: S.plHeight, visMode, eq: S.eq,
-    resume: S.resume, names: S.names, renameFile: S.renameFile, subsOn: S.subsOn, lib: S.lib, dlFormat: S.dlFormat, xPlay: S.xPlay, dlLimit: S.dlLimit, favs: S.favs, startMode: S.startMode, askCloseDl: S.askCloseDl, skipSecs: S.skipSecs, clipPreset: S.clipPreset, clipGif: S.clipGif, xAccount: S.xAccount, convPreset: S.convPreset, clipCap: S.clipCap, clipCard: S.clipCard, clipOwn: S.clipOwn, clipWebp: S.clipWebp, mp3q: S.mp3q, dlWarn: S.dlWarn, xq: S.xq, hist: S.hist, xhist: S.xhist
+    resume: S.resume, names: S.names, renameFile: S.renameFile, subsOn: S.subsOn, lib: S.lib, dlFormat: S.dlFormat, xPlay: S.xPlay, dlLimit: S.dlLimit, favs: S.favs, startMode: S.startMode, askCloseDl: S.askCloseDl, skipSecs: S.skipSecs, audioOut: S.audioOut, clipPreset: S.clipPreset, clipGif: S.clipGif, xAccount: S.xAccount, convPreset: S.convPreset, clipCap: S.clipCap, clipCard: S.clipCard, clipOwn: S.clipOwn, clipWebp: S.clipWebp, mp3q: S.mp3q, dlWarn: S.dlWarn, xq: S.xq, hist: S.hist, xhist: S.xhist
   };
 }
 function saveSoon() {
@@ -7895,6 +7981,7 @@ setInterval(() => { blink = !blink; }, 500);
     S.volume = Number.isFinite(st.volume) ? st.volume : 80;
     S.muted = !!st.muted; S.shuffle = !!st.shuffle; S.repeat = ['off', 'all', 'one'].includes(st.repeat) ? st.repeat : 'off';
     S.showVideo = st.showVideo !== false; S.showPlaylist = st.showPlaylist !== false; S.remaining = !!st.remaining;
+    S.audioOut = st.audioOut && typeof st.audioOut.label === 'string' && st.audioOut.label ? { label: st.audioOut.label.slice(0, 200) } : null;
     S.plShade = !!st.plShade; S.vidShade = !!st.vidShade;
     S.plHeight = st.plHeight || 230; visMode = st.visMode || 0;
     if (st.eq && Array.isArray(st.eq.gains) && st.eq.gains.length === 10) S.eq = { ...S.eq, ...st.eq };
@@ -7965,6 +8052,7 @@ setInterval(() => { blink = !blink; }, 500);
   if (WM.info.miniAtStart) { await P.setMini(true); WM.body.add('mini'); renderMini(); $('#btnMini').title = 'Back to the full player (Ctrl+M)'; }   // quit in mini mode (2.4)
   syncWindows({ reflow: false });      // first layout: the windows appear where they were last time
   loopsWake();     // the player's loops (4.0.1: they stop while their window is off screen)
+  aoApply();       // 4.1.0: the saved sound output (or System default, with a toast if it isn't connected)
   const info = await P.info();
   if (info.pendingOpen && info.pendingOpen.length) await openPaths(info.pendingOpen);
   window.__phosphor = { loops: { n: LOOPN, on: LOOP }, __md: () => MD.viz, __mdLoad: (n) => mdLoad(n, 0), newTab, switchTab, closeTab, sendSelectedToTab, renameTab, curItem, __audio: () => ({ actx, analyser, eqNodes }), openDownloadsManager, dlmRefresh, DLM, verifyLocalCopies, setRate, pickSub, subsState: () => SUBS, downloadAll, recordResume, __mediaKey: mediaKey, get dlBatch() { return dlBatch; }, __eqNodes: eqNodes, loadEqPreset, setEqPanel, __markLive: (i, v) => markLive(S.items[i], v), __ytError: (code) => { engine = 'youtube'; onYtError({ data: code }); }, S, playIndex, addUrls, addPaths, next, prev, stop, play, pause, seekTo, setVolume, toggleMini, toggleFullscreen, syncWindows, WM, get engine() { return engine; }, get status() { return status; }, currentTime, currentDuration, L };

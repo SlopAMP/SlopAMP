@@ -222,7 +222,7 @@ function createWindow() {
   // The YOUTUBE window's page appears / goes with its panel (2.3)
   ytweb = new YtWeb({ wm, log, send: (ch, v) => { if (win && !win.isDestroyed()) win.webContents.send(ch, v); } });
   wm.onPanel = (id, shown) => { if (id === 'ytweb') { if (shown) ytweb.show(); else ytweb.hide(); } };
-  if (isDev) global.__slopamp = { wm, ytweb, get clipper() { return clipper; }, get thumbs() { return thumbs; }, get xstream() { return xstream; }, get server() { return server; }, sys: { toTray: () => toTray(), fromTray: () => fromTray(), get inTray() { return inTray; }, get tray() { return tray; }, get title() { return trayTitle; }, menu: () => trayMenu().items.map(i => i.label), mediaKeys: () => Object.keys(MEDIA_KEYS).filter(a => globalShortcut.isRegistered(a)) } };   // for the test scripts
+  if (isDev) global.__slopamp = { wm, ytweb, get clipper() { return clipper; }, get thumbs() { return thumbs; }, get xstream() { return xstream; }, get server() { return server; }, sys: { toTray: () => toTray(), fromTray: () => fromTray(), get inTray() { return inTray; }, get tray() { return tray; }, get title() { return trayTitle; }, menu: () => trayMenu().items.map(i => i.label), aoMenu: () => { const m = trayMenu().items.find(i => i.label === 'Sound output'); return m ? m.submenu.items.map(i => ({ label: i.label, checked: i.checked, enabled: i.enabled })) : null; }, aoPick: (l) => { const m = trayMenu().items.find(i => i.label === 'Sound output'); const it = m && m.submenu.items.find(i => i.label === l); if (it) it.click(); return !!it; }, mediaKeys: () => Object.keys(MEDIA_KEYS).filter(a => globalShortcut.isRegistered(a)) } };   // for the test scripts
   Menu.setApplicationMenu(MAC ? macMenu() : null);
 
   const panelUrl = `${server.base}/app/panel.html`;
@@ -1271,6 +1271,11 @@ function registerIpc() {
     setMainState({ sys: c });
     return LINUX ? { ...c, trayHost: await trayHost() } : c;
   });
+  ipcMain.on('ao:list', (_e, o) => {      // 4.1.0
+    if (!o || typeof o !== 'object') return;
+    trayAo = { cur: String(o.cur || '').slice(0, 200), missing: !!o.missing, labels: (Array.isArray(o.labels) ? o.labels : []).slice(0, 40).map(l => String(l).slice(0, 200)) };
+    if (tray) tray.setContextMenu(trayMenu());
+  });
   ipcMain.on('sys:title', (_e, t) => { trayTitle = String(t || '').replace(/[\r\n]+/g, ' ').slice(0, 120); if (tray) { tray.setToolTip(trayTip()); tray.setContextMenu(trayMenu()); } });
   ipcMain.on('win:close', () => win && win.close());
   ipcMain.on('win:close-force', () => { closeOk = true; if (win) win.close(); });   // 2.9.2: after "Close anyway"
@@ -1491,6 +1496,7 @@ function unregisterMediaKeys() { for (const acc of Object.keys(MEDIA_KEYS)) { tr
 // right-click for Previous / Play-Pause / Next / Stop / Show / Quit. Music and YouTube keep playing.
 function sysCfg() { const s = (currentState || loadState()).sys || {}; return { tray: s.tray === true, mediaKeys: s.mediaKeys !== false }; }
 let tray = null, inTray = false, trayTitle = '', trayNote = '';
+let trayAo = { cur: '', missing: false, labels: [] };     // 4.1.0: Sound output (the player renderer sends it)
 function trayIcon() {
   const img = nativeImage.createFromPath(path.join(__dirname, 'renderer', 'icon.png'));
   const px = LINUX ? 32 : 16;     // Linux: the panel scales the icon itself (and is often HiDPI)
@@ -1524,12 +1530,19 @@ function trayHost() {
     next(0);
   });
 }
+const aoPick = (label) => { if (win && !win.isDestroyed()) win.webContents.send('ao:pick', label); };   // 4.1.0: tray → player
 function trayMenu() {
   const key = (a) => () => { if (win && !win.isDestroyed()) win.webContents.send('media-key', a); };
   return Menu.buildFromTemplate([
     { label: (trayTitle || 'SlopAMP').slice(0, 60), enabled: false },
     { type: 'separator' },
     { label: 'Previous', click: key('prev') }, { label: 'Play / Pause', click: key('playpause') }, { label: 'Next', click: key('next') }, { label: 'Stop', click: key('stop') },
+    { type: 'separator' },
+    { label: 'Sound output', submenu: [
+      { label: 'System default', type: 'radio', checked: !trayAo.cur, click: () => aoPick(null) },
+      ...trayAo.labels.map(l => ({ label: l.replace(/&/g, '&&'), type: 'radio', checked: l === trayAo.cur, click: () => aoPick(l) })),
+      ...(trayAo.cur && !trayAo.labels.includes(trayAo.cur) ? [{ label: `${trayAo.cur.replace(/&/g, '&&')} (not connected)`, type: 'radio', checked: true, enabled: false }] : [])
+    ] },
     { type: 'separator' },
     { label: 'Show SlopAMP', click: () => fromTray() },
     { label: 'Settings…', click: () => { fromTray(); if (win && !win.isDestroyed()) win.webContents.send('sys:settings'); } },   // 2.9.2

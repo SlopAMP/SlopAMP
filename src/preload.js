@@ -27,6 +27,8 @@ contextBridge.exposeInMainWorld('phosphor', {
   sysGet: () => ipcRenderer.invoke('sys:get'),
   sysSet: (k, v) => ipcRenderer.invoke('sys:set', k, v),
   sysTitle: (t) => ipcRenderer.send('sys:title', t),
+  aoTray: (o) => ipcRenderer.send('ao:list', o),                     // 4.1.0: the tray's Sound output submenu
+  onAoPick: (cb) => ipcRenderer.on('ao:pick', (_e, label) => cb(label)),
   onSysQuit: (cb) => ipcRenderer.on('sys:quit', () => cb()),
   onSysRestored: (cb) => ipcRenderer.on('sys:restored', () => cb()),
   plDelete: (paths) => ipcRenderer.invoke('pl:delete', paths),
