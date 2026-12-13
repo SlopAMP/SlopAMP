@@ -1,6 +1,6 @@
 # Changelog
 
-## 4.0.1 — not released yet
+## 4.0.1 — released Dec 13, 2026
 
 Two classic Winamp keys, a lighter player when it's out of sight, and a calmer first start.
 
