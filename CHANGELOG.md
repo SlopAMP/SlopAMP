@@ -1,6 +1,6 @@
 # Changelog
 
-## 4.1.0 — not released yet
+## 4.1.0 — released Dec 13, 2026
 
 Internet radio, a choice of where the sound goes, and a lighter visualizer.
 
