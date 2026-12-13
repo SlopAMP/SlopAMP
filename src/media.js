@@ -27,8 +27,8 @@ const { Transform } = require('stream');
 function readIcyHead(body) {
   return new Promise((resolve) => {
     let buf = Buffer.alloc(0), done = false;
-    const finish = (v) => { if (done) return; done = true; body.off('data', onData); body.off('end', onEnd); body.pause(); resolve(v); };
-    const onEnd = () => finish(null);
+    const finish = (v) => { if (done) return; done = true; body.off('data', onData); body.off('end', onEnd); body.off('error', onEnd); body.off('close', onEnd); body.pause(); resolve(v); };
+    const onEnd = () => finish(null);          // ended, failed or closed before a whole head: not one (serveRadio checks)
     const onData = (d) => {
       buf = Buffer.concat([buf, d]);
       if (buf.length >= 4 && buf.subarray(0, 4).toString('latin1') !== 'ICY ' && !/^HTTP\//.test(buf.subarray(0, 5).toString('latin1'))) { body.unshift(buf); return finish(null); }
@@ -40,7 +40,7 @@ function readIcyHead(body) {
       }
       finish({ head, rest: buf.subarray(end + 4) });
     };
-    body.on('data', onData); body.on('end', onEnd);
+    body.on('data', onData); body.on('end', onEnd); body.on('error', onEnd); body.on('close', onEnd);
   });
 }
 // the stream's own type, or one Chromium knows for it (aacp is HE-AAC in ADTS; Ogg Vorbis / Opus)
@@ -57,6 +57,8 @@ function radioMime(ct, url) {
 }
 // cuts the metadata blocks out of an ICY stream: metaint bytes of sound, one length byte (x16), the block, and so on;
 // StreamTitle='…' goes to onSong (UTF-8, or Latin-1 when it isn't valid UTF-8)
+// text from a station for the screen and the tray: no control characters, no bidi overrides / isolates / marks
+const cleanIcy = (s) => String(s || '').replace(/[\u0000-\u001f\u007f-\u009f\u200e\u200f\u202a-\u202e\u2066-\u2069\ufeff]/g, ' ').replace(/\s+/g, ' ').trim();
 class IcyStrip extends Transform {
   constructor(metaint, onSong) { super(); this.metaint = metaint; this.left = metaint; this.need = -1; this.meta = []; this.got = 0; this.onSong = onSong; this.last = null; }
   _transform(chunk, _enc, cb) {
@@ -79,9 +81,10 @@ class IcyStrip extends Transform {
   song(b) {
     const raw = b.subarray(0, b.indexOf(0) >= 0 ? b.indexOf(0) : b.length);
     let s; try { s = new TextDecoder('utf-8', { fatal: true }).decode(raw); } catch (_) { s = raw.toString('latin1'); }
-    const m = /StreamTitle='([\s\S]*?)';/.exec(s);
+    // up to the '; that ends the field (another field or the end follows), so a title with '; in it stays whole
+    const m = /StreamTitle='([\s\S]*?)';(?=\s*(?:[A-Za-z]\w*=|$))/.exec(s) || /StreamTitle='([\s\S]*?)';/.exec(s);
     if (!m) return;
-    const t = m[1].trim().slice(0, 300);
+    const t = cleanIcy(m[1]).slice(0, 300);
     if (t !== this.last) { this.last = t; this.onSong(t); }
   }
 }
@@ -203,47 +206,63 @@ class MediaServer {
     const fetcher = this.fetch || (typeof fetch === 'function' ? fetch : null);
     if (!r || !fetcher) { res.writeHead(404); return res.end(); }
     const ac = new AbortController();
-    let done = false;           // aborting net.fetch after its body was handed on can hang the main process: cancel the body
-    res.on('close', () => { if (!done) ac.abort(); });
+    // Hanging up (the listener left, a redirect, HEAD) is ac.abort(), which closes the station's connection. Two Electron
+    // traps, both found with tests/radio-410.js: aborting while net.fetch's body is wrapped (Readable.fromWeb) but was
+    // never read can hang the main process, so a body we won't stream is cancelled before it's wrapped (up.body.cancel());
+    // and once it is wrapped, abort() makes the stream emit an AbortError, so it gets an 'error' listener at once.
+    // (body.destroy() and up.body.cancel() alone don't close the connection.)
+    let body = null, done = false;
+    const hangUp = () => { if (done) return; done = true; ac.abort(); };
+    res.on('close', hangUp);
     let up;
     try { up = await fetcher(r.url, { headers: { 'Icy-MetaData': '1' }, signal: ac.signal, redirect: 'follow', cache: 'no-store' }); } catch (e) {
       if (!ac.signal.aborted) this.log('radio: no answer', e && e.message);
       if (!res.headersSent) res.writeHead(502);
       return res.end();
     }
+    const dropBody = async () => { done = true; try { await up.body?.cancel(); } catch (_) {} ac.abort(); };   // cancel, then close the connection
     if (up.status >= 400) {
       this.log('radio: the station answered', up.status);
-      try { await up.body?.cancel(); } catch (_) {}
+      await dropBody();
       res.writeHead(up.status, { 'Cache-Control': 'no-store' }); return res.end();
     }
     if (!up.body) { res.writeHead(502); return res.end(); }
-    const { Readable } = require('stream');
-    const body = Readable.fromWeb(up.body);
+    if (done) { await dropBody(); return; }       // the listener left while it connected
     let head = new Map([...up.headers].map(([a, b]) => [a.toLowerCase(), b]));
     let first = null;
+    const wrap = () => {
+      const { Readable } = require('stream');
+      body = Readable.fromWeb(up.body);
+      body.on('error', () => res.destroy());     // the station dropping, a hang-up: the relay ends
+    };
     if (!head.get('content-type')) {          // maybe "ICY 200 OK" (HTTP/0.9 to Chromium): the headers are in the body
-      const got = await readIcyHead(body);
+      wrap();
+      const got = await readIcyHead(body);      // settles on the head, on not-a-head, and on an error / end / close
       if (got) { head = got.head; first = got.rest; }
+      if (done) return;                         // the listener left while the head was read
     }
-    const metaint = parseInt(head.get('icy-metaint') || '', 10) || 0;
-    const info = { name: (head.get('icy-name') || '').trim().slice(0, 200), genre: (head.get('icy-genre') || '').trim().slice(0, 100), br: parseInt(head.get('icy-br') || '', 10) || 0 };
+    const metaint = Math.max(0, parseInt(head.get('icy-metaint') || '', 10) || 0);     // only a positive one is real
+    const info = { name: cleanIcy(head.get('icy-name')).slice(0, 200), genre: cleanIcy(head.get('icy-genre')).slice(0, 100), br: parseInt(head.get('icy-br') || '', 10) || 0 };
     const ai = Object.fromEntries(String(head.get('ice-audio-info') || '').split(';').map(x => x.split('=')).filter(x => x.length === 2).map(([a, b]) => [a.trim().toLowerCase(), b.trim()]));
     info.br = info.br || parseInt(ai['ice-bitrate'] || ai.bitrate || '', 10) || 0;
     info.sr = parseInt(ai['ice-samplerate'] || ai.samplerate || '', 10) || 0;
     info.ch = parseInt(ai['ice-channels'] || ai.channels || '', 10) || 0;
     const type = radioMime(head.get('content-type'), r.url);
     if (this.onRadio && !raw) this.onRadio(k, info);
-    if (!raw && !RADIO_NATIVE.test(type)) {     // WMA, AMR…: Chromium may even "play" them, silently: through FFmpeg instead
-      done = true; body.destroy(); res.writeHead(307, { Location: `/rt/${k}`, 'Cache-Control': 'no-store' }); return res.end();
+    const redirect = !raw && !RADIO_NATIVE.test(type);   // WMA, AMR…: Chromium may even "play" them, silently: FFmpeg
+    if (redirect || req.method === 'HEAD') {
+      if (body) { body.resume(); hangUp(); } else await dropBody();     // a body that was read may be aborted
+      if (redirect) res.writeHead(307, { Location: `/rt/${k}`, 'Cache-Control': 'no-store' });
+      else res.writeHead(200, { 'Content-Type': type, 'Cache-Control': 'no-store' });
+      return res.end();
     }
+    if (!body) wrap();
     const out = { 'Content-Type': type, 'Cache-Control': 'no-store' };
     if (!metaint && head.get('content-length')) out['Content-Length'] = head.get('content-length');   // a plain file behind a link
     res.writeHead(200, out);
-    if (req.method === 'HEAD') { done = true; body.destroy(); return res.end(); }
     const strip = metaint ? new IcyStrip(metaint, (song) => { if (this.onRadio) this.onRadio(k, { song }); }) : null;   // titles: from FFmpeg's read too
     const sink = strip ? strip : res;
     if (strip) { strip.pipe(res); strip.on('error', () => res.destroy()); }
-    body.on('error', () => res.destroy());
     if (first && first.length) sink.write(first);
     body.pipe(sink);
   }

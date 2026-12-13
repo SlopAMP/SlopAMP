@@ -226,12 +226,20 @@ function addUrls(urls, at) {
 // 4.1.0: a link just added that isn't YouTube or X: a station (named from its icy-name), a .pls / .m3u of stations (the
 // row becomes them), an HLS stream (not yet) or something else (taken out, with a toast); a station that doesn't
 // answer stays (it may be down for now). loadRadio waits for the check.
+// the name a station sends (icy-name): replaces the address it was shown as; renamed, it's what ↺ goes back to
+function radioOwnName(it, name) {
+  name = String(name).slice(0, 200);
+  const n = S.names[nameKey(it)], host = radioHost(it.url);
+  if (n) { if (!n.o || n.o === host) { n.o = name; saveSoon(); } return; }
+  if (it.title !== host) return;
+  it.title = name; renderList(); saveSoon(); if (curItem() === it) setMarquee(it);
+}
 function radioCheck(it) {
   const p = (async () => {
     const r = await P.radioProbe(it.url).catch(() => ({ kind: 'error' }));
     const t = tabOf(it), host = radioHost(it.url);
     if (!t) return {};
-    if (r.kind === 'stream') { if (r.name && it.title === host) { it.title = r.name.slice(0, 200); renderList(); saveSoon(); if (curItem() === it) setMarquee(it); } return {}; }
+    if (r.kind === 'stream') { if (r.name) radioOwnName(it, r.name); return {}; }
     if (r.kind === 'list') {
       const items = r.entries.filter(e => radioUrlOk(e.url)).map(e => radioItem(e.url, e.title));
       const i = t.items.indexOf(it);
@@ -969,7 +977,7 @@ P.onRadioMeta((key, info) => {
     setMarquee(R.item); sysTitle(); updateMediaSession(); renderList();
     return;
   }
-  if (info.name && R.item.title === radioHost(R.item.url)) { R.item.title = info.name.slice(0, 200); setMarquee(R.item); renderList(); saveSoon(); }
+  if (info.name) radioOwnName(R.item, info.name);
   updateInfo({ bitrate: (info.br || 0) * 1000, hasVideo: false, audio: { sampleRate: info.sr || 0, channels: info.ch || 2 } }, 'LIVE');
 });
 // the corner tag ("𝕏 streaming · 720p"), shown once the video starts and faded after 3 s
@@ -3548,6 +3556,9 @@ function resumeKey(item) {
   if (item.type === 'file' && item.path) return 'f:' + item.path.toLowerCase();
   return item.vid ? 'y:' + item.vid : null;
 }
+// 4.1.0: the key of a name you gave (Rename): as resumeKey, and 'r:<url>' for a station. A station has no resumeKey, so
+// it never gets a resume point, a History row or a Library entry; only its name is kept.
+function nameKey(item) { return resumeKey(item) || (item && item.type === 'radio' && item.url ? 'r:' + item.url : null); }
 function resumePoint(item) {
   const k = resumeKey(item); if (!k || item.live) return 0;
   const r = S.resume[k];
@@ -7255,7 +7266,7 @@ $('#clDir4').onclick = () => P.clipFolder('mp4');
 // A download keeps its " [id]" tag, which is how SlopAMP links the copy to its video. main.js "Rename (2.6)"
 // renames the file and points the downloads list, CLIP's list and the saved playlists in SlopAMP\Playlists at it.
 function applyNames(items) {
-  for (const it of items) { const n = S.names[resumeKey(it)]; if (n && it.title !== n.t) it.title = n.t; }
+  for (const it of items) { const n = S.names[nameKey(it)]; if (n && it.title !== n.t) it.title = n.t; }
 }
 const fileBase = (p) => String(p || '').split(/[\\/]/).pop();
 const DL_TAIL_RE = /\s*\[(?:[\w-]{11}|x\d{1,25}(?:-\d{1,2})?)\]$/;       // a download's " [id]" (main.js DL_FILE_RE_TAIL)
@@ -7267,7 +7278,7 @@ const fileStem = (p) => { const b = fileBase(p); return b.slice(0, b.length - fi
 // The titles of everything with key k (all tabs, the History tabs and their synced copies, a download's Library row)
 function applyTitle(k, title, vid) {
   const hk = new Set();
-  for (const t of S.tabs) for (const it of t.items) if (resumeKey(it) === k) { it.title = title; const h = histKind(t); if (h) hk.add(h); }
+  for (const t of S.tabs) for (const it of t.items) if (nameKey(it) === k) { it.title = title; const h = histKind(t); if (h) hk.add(h); }
   if (vid) P.dlTitle(vid, title);
   for (const h of hk) histChanged(h, true);
   renderList(); saveSoon();
@@ -7369,10 +7380,11 @@ const renUndoToast = (msg, undo) => toast(msg, 8000, { label: 'Undo', fn: async 
 const dlmOpenRefresh = () => { if ($('#dlmDlg').open) return dlmRefresh(); };
 // Rename a playlist item (right-click → Rename… / F2): a song or video on your PC, or a YouTube / X link
 async function renameItem(it) {
-  const k = resumeKey(it); if (!it || !k) return;
+  const k = nameKey(it); if (!it || !k) return;
+  const radio = it.type === 'radio';
   const n = S.names[k], web = it.type !== 'file', site = it.type === 'x' ? 'X' : 'YouTube';
   const orig = n ? n.o : it.title;
-  const copies = web ? [it.localVideo, it.localAudio].filter(Boolean) : [it.path];
+  const copies = radio ? [] : web ? [it.localVideo, it.localAudio].filter(Boolean) : [it.path];
   const there = copies.length ? await P.filesExist(copies) : [];
   const live = copies.filter((c, i) => there[i]);
   const o = { title: 'Rename', value: it.title, mode: 'never' };
@@ -7382,6 +7394,8 @@ async function renameItem(it) {
       hintOff: 'Off: only the name SlopAMP shows changes; the file keeps its name.' });
     o.hintOn = (nm) => `The file becomes <b>${htmlEsc(nm + o.tail)}</b>; every playlist, History and the Library follow it.`;
     o.check = (nm) => P.fileRename(it.path, nm, true);
+  } else if (radio) {          // 4.1.0
+    Object.assign(o, { note: `A radio station · <b>${htmlEsc(radioHost(it.url))}</b>`, hintOff: 'Only the name SlopAMP shows changes. The station stays as it is.' });
   } else if (live.length) {
     const tag = fileTail(live[0]).replace(/\.[^.]+$/, '').trim();
     Object.assign(o, { note: `${it.type === 'x' ? 'An X post' : 'A YouTube video'} · you have ${live.length > 1 ? 'downloaded copies' : 'a downloaded copy'}`, mode: 'optional', chkOn: S.renameFile,
@@ -7393,7 +7407,7 @@ async function renameItem(it) {
     Object.assign(o, { note: `${it.type === 'x' ? 'An X post' : 'A YouTube video'} · a link (no file on your PC)`,
       hintOff: `Only the name SlopAMP shows changes. The ${it.type === 'x' ? 'post on X' : 'video on YouTube'} stays as it is.` });
   }
-  if (n && n.o) o.reset = { label: `↺ Use ${web ? (it.type === 'x' ? 'the post’s title' : `${site}’s title`) : 'its own name'} (${n.o})`, value: n.o };
+  if (n && n.o) o.reset = { label: `↺ Use ${radio ? 'the station’s name' : web ? (it.type === 'x' ? 'the post’s title' : `${site}’s title`) : 'its own name'} (${n.o})`, value: n.o };
   const res = await renameBox(o); if (!res) return;
   if (o.mode === 'optional' && !o.chkDisabled) { S.renameFile = res.file; saveSoon(); }   // remembered for next time
   const prev = n ? { ...n } : null, prevTitle = it.title, undo = [];
@@ -7405,10 +7419,10 @@ async function renameItem(it) {
       if (!r.same) undo.unshift(async () => { await renameFileOnDisk(r.path, back); });
     }
   }
-  const k2 = resumeKey(it);
+  const k2 = nameKey(it);
   if (res.name === prevTitle && !undo.length) return;
   setName(k2, res.name, orig, web ? it.vid : null);
-  undo.unshift(async () => restoreName(resumeKey(it), prev, prevTitle, web ? it.vid : null));
+  undo.unshift(async () => restoreName(nameKey(it), prev, prevTitle, web ? it.vid : null));
   await dlmOpenRefresh();
   renUndoToast(`Renamed to "${res.name}"${undo.length > 1 ? (web ? ` (and the downloaded cop${live.length > 1 ? 'ies' : 'y'})` : ' (and the file)') : ''}.`, undo);
 }

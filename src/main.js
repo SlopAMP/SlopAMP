@@ -674,6 +674,7 @@ function parsePlaylistText(text, pls, resolveLoc) {
 // reads as HTTP/0.9: no headers, the lines at the start of the body), a playlist of stations (.pls / .m3u, fetched and
 // read), an HLS stream (#EXT-X-: Chromium can't play those, not in 4.1.0), or something else. Through net.fetch:
 // Chromium's network stack and the system's proxy settings, as the player's own relay (media.js /r/).
+const icyText = (s) => String(s || '').replace(/[\u0000-\u001f\u007f-\u009f\u200e\u200f\u202a-\u202e\u2066-\u2069\ufeff]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 200);   // as media.js cleanIcy
 async function probeRadio(url) {
   let u; try { u = new URL(String(url || '')); } catch (_) { return { kind: 'other' }; }
   if (!/^https?:$/.test(u.protocol)) return { kind: 'other' };
@@ -697,7 +698,7 @@ async function probeRadio(url) {
     const head = (h) => res.headers.get(h) || '';
     if (/^ICY /.test(buf.subarray(0, 4).toString('latin1'))) {
       const m = /\r\nicy-name:([^\r\n]*)/i.exec(buf.toString('latin1'));
-      return { kind: 'stream', name: m ? m[1].trim().slice(0, 200) : '' };
+      return { kind: 'stream', name: m ? icyText(m[1]) : '' };
     }
     if (listy || /^(\[playlist\]|#EXTM3U)/i.test(text.trimStart())) {
       if (/#EXT-X-/i.test(text)) return { kind: 'hls' };
@@ -706,7 +707,7 @@ async function probeRadio(url) {
         .slice(0, 500).map(e => ({ url: e.loc, title: e.title || '' }));
       return entries.length ? { kind: 'list', entries } : { kind: 'other' };
     }
-    if (/^(audio\/|application\/ogg)/.test(ct) || head('icy-name') || head('icy-metaint') || head('icy-br')) return { kind: 'stream', name: head('icy-name').trim().slice(0, 200) };
+    if (/^(audio\/|application\/ogg)/.test(ct) || head('icy-name') || head('icy-metaint') || head('icy-br')) return { kind: 'stream', name: icyText(head('icy-name')) };
     return { kind: 'other', type: ct };
   } catch (e) {
     return { kind: 'error', error: ac.signal.aborted ? 'timeout' : String(e && e.message || e) };

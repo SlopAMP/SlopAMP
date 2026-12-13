@@ -30,7 +30,7 @@ const until = async (fn, ms = 6000) => { const t0 = Date.now(); let v; while (!(
 
   // ---------------------------------------------------------------- the fake stations
   const st = { title: 'Artist One - Song One', conns: {}, open: new Set(), down: false };
-  const metaBlock = () => { const t = Buffer.from(`StreamTitle='${st.title}';`, 'utf8'); const n = Math.ceil(t.length / 16); const b = Buffer.alloc(1 + n * 16); b[0] = n; t.copy(b, 1); return b; };
+  const metaBlock = () => { const t = Buffer.from(`StreamTitle='${st.title}';StreamUrl='';`, 'utf8'); const n = Math.ceil(t.length / 16); const b = Buffer.alloc(1 + n * 16); b[0] = n; t.copy(b, 1); return b; };
   // real-time sound (16 KB/s for 128 kbps), a 64 KB burst first, a metadata block every metaint bytes
   function pump(out, data, bps, metaint, loop = true) {
     let pos = 0, sinceMeta = 0, stop = false;
@@ -52,7 +52,7 @@ const until = async (fn, ms = 6000) => { const t0 = Date.now(); let v; while (!(
     const u = req.url.split('?')[0], meta = req.headers['icy-metadata'] === '1';
     const live = (k, type, data, bps, name) => {
       if (st.down) { res.writeHead(503); return res.end(); }
-      count(k); st.open.add(res); res.on('close', () => st.open.delete(res));
+      count(k); res.kind = k; st.open.add(res); res.on('close', () => st.open.delete(res));
       res.writeHead(200, { 'Content-Type': type, 'icy-name': name, 'icy-br': String(Math.round(bps / 125)), 'ice-audio-info': 'ice-samplerate=44100;ice-channels=2', ...(meta && type === 'audio/mpeg' ? { 'icy-metaint': '8192' } : {}) });
       pump(res, data, bps, meta && type === 'audio/mpeg' ? 8192 : 0);
     };
@@ -72,6 +72,17 @@ const until = async (fn, ms = 6000) => { const t0 = Date.now(); let v; while (!(
   // Shoutcast v1: "ICY 200 OK" on a raw socket
   const v1 = net.createServer((s) => {
     s.once('data', (d) => {
+      const want = (/^GET (\S+)/.exec(String(d)) || [])[1] || '/';
+      s.on('error', () => {});
+      if (want === '/slowhead') {      // a head that comes slowly (and never ends): the body is already flowing
+        count('slow'); s.kind = 'slow'; st.open.add(s); s.on('close', () => st.open.delete(s));
+        s.write('ICY 200 OK\r\nicy-name:Slow'); const t = setInterval(() => s.write('\r\nx-pad:' + 'y'.repeat(2000)), 100); s.on('close', () => clearInterval(t)); return;
+      }
+      if (want === '/drophead') { count('drop'); s.write('ICY 200 OK\r\nicy-name:Dro'); for (let i = 0; i < 4; i++) s.write('\r\nx-pad:' + 'y'.repeat(2000)); setTimeout(() => s.destroy(), 300); return; }
+      if (want === '/neg') {           // icy-metaint below zero: ignored, the sound passes as it is
+        count('neg'); st.open.add(s); s.on('close', () => st.open.delete(s));
+        s.write('ICY 200 OK\r\nicy-name:Negative FM\r\ncontent-type:audio/mpeg\r\nicy-metaint:-8192\r\n\r\n'); pump(s, MP3, 16000, 0); return;
+      }
       const meta = /icy-metadata:\s*1/i.test(String(d)); count('v1'); st.open.add(s); s.on('close', () => st.open.delete(s)); s.on('error', () => {});
       s.write(`ICY 200 OK\r\nicy-name:Old School FM\r\nicy-br:128\r\ncontent-type:audio/mpeg\r\n${meta ? 'icy-metaint:8192\r\n' : ''}\r\n`);
       pump(s, MP3, 16000, meta ? 8192 : 0);
@@ -85,6 +96,8 @@ const until = async (fn, ms = 6000) => { const t0 = Date.now(); let v; while (!(
   let { app, win, errs } = await launch(H);
   let ev = (fn, arg) => win.evaluate(fn, arg);
   const allErrs = [];
+  const recUncaught = () => app.evaluate(() => { global.__unc = []; process.on('uncaughtException', (e) => global.__unc.push(String(e && (e.stack || e)).slice(0, 300))); });
+  await recUncaught();
   await sleep(1000);
   const toastText = async () => { for (const w of app.windows()) { const t = await w.evaluate(() => { const e = document.getElementById('toast'); return e && !e.classList.contains('hidden') ? e.textContent : ''; }).catch(() => ''); if (t) return t; } return ''; };
   const S0 = () => ev(() => ({ status, engine, radio: !!L.radio, cur: curItem() && curItem().title, type: curItem() && curItem().type, song: L.radio && L.radio.song, marquee: $('#marqueeText').textContent, src: $('#indSrc').textContent, kbps: $('#kbps').textContent, pos: $('#pos').disabled, vdur: $('#vDur').textContent, t: currentTime() }));
@@ -159,6 +172,8 @@ const until = async (fn, ms = 6000) => { const t0 = Date.now(); let v; while (!(
   s = await until(async () => { const x = await S0(); return x.status === 'playing' && x.cur === 'WMA Radio' ? x : null; }, 20000) || await S0();
   await sleep(1000);
   const wtc = await ev(() => !!(L.radio && L.radio.tc)), wl = await heard();
+  const wOpen = [...st.open].filter(o => o.kind === 'wma').length;
+  ok(wOpen === 1, `the first answer (before FFmpeg) is closed: 1 connection open at the WMA station (${wOpen}, ${st.conns.wma} made)`);
   ok(s.status === 'playing' && wtc && wl > 50, `a station Chromium can't decode (WMA): played through FFmpeg (${JSON.stringify({ st: s.status, cur: s.cur, tc: wtc, heard: wl })})`);
   // a plain file behind a link: its end plays the next item
   const fileIdx = await ev(() => S.items.findIndex(i => /file\.mp3$/.test(i.url)));
@@ -212,21 +227,60 @@ const until = async (fn, ms = 6000) => { const t0 = Date.now(); let v; while (!(
   ok(await ev(() => $('#bDl').disabled), 'the Download button is off for a station');
   await ev(() => stop());
 
+  // 6b. the relay's edge cases (review of 6cc29ed): the listener leaving while a slow head is read, the station dropping
+  // in the middle of its head; neither may throw in the main process, and both connections close
+  const relayOf = (u) => ev((x) => P.radioOpen(x), u);
+  const get = (u, leaveMs) => new Promise((r) => { const q = http.get(u, (res) => { res.on('data', () => {}); res.on('end', () => r('ended ' + res.statusCode)); res.on('error', () => r('cut ' + res.statusCode)); res.on('close', () => r('closed ' + res.statusCode)); }); q.on('error', (e) => r('error ' + e.code)); if (leaveMs) setTimeout(() => { q.destroy(); r('left'); }, leaveMs); setTimeout(() => r('TIMEOUT'), 8000); });
+  const slow = await relayOf(V1 + 'slowhead');
+  const g1 = await get(slow.url, 800);
+  const closed1 = await until(async () => !!st.conns.slow && ![...st.open].some(o => o.kind === 'slow'), 4000);
+  const drop = await relayOf(V1 + 'drophead');
+  const g2 = await get(drop.url);
+  await sleep(500);
+  const unc = await Promise.race([app.evaluate(() => global.__unc), sleep(3000).then(() => 'MAIN NOT ANSWERING')]);
+  ok(g1 === 'left' && closed1 && /^(ended|closed|cut|error)/.test(g2) && Array.isArray(unc) && unc.length === 0,
+    `a slow head, the listener leaving: the station's connection closes; a head cut off: the relay ends (${g2}); no error in the main process (${JSON.stringify(unc).slice(0, 200)})`);
+  await playUrl(V1 + 'neg');
+  s = await until(async () => { const x = await S0(); return x.status === 'playing' && x.cur === 'Negative FM' ? x : null; }, 12000) || await S0();
+  await sleep(800);
+  ok(s.cur === 'Negative FM' && s.status === 'playing' && (await heard()) > 50, 'icy-metaint below zero is ignored: the sound plays');
+  st.title = 'Rock\';n\'Roll \u202Ereversed\u202C \u0007Band';
+  await playUrl(`${B}/live.mp3`);
+  s = await until(async () => { const x = await S0(); return x.status === 'playing' && x.song ? x : null; }, 12000) || await S0();
+  const tray2 = await app.evaluate(() => global.__slopamp.sys.title);
+  ok(s.song === "Rock';n'Roll reversed Band" && tray2.endsWith("Rock';n'Roll reversed Band"), `a title with '; in it stays whole, control and bidi characters taken out (${JSON.stringify(s.song)}, tray ${JSON.stringify(tray2)})`);
+  st.title = 'Artist Two - Song Two';
+  await ev(() => stop());
+
+  // 6c. Rename a station (review of 6cc29ed: it did nothing): its name, the note, ↺ the station's own name
+  const ren = await ev(async () => {
+    const it = S.items.find(x => x.title === 'Test FM' && /live\.mp3$/.test(x.url));
+    let box = null; const o = renameBox; renameBox = (x) => { box = x; return Promise.resolve({ name: 'My Morning FM', file: false }); };
+    try { await renameItem(it); } finally { renameBox = o; }
+    let box2 = null; renameBox = (x) => { box2 = x; return Promise.resolve(null); };
+    try { await renameItem(it); } finally { renameBox = o; }
+    return { title: it.title, name: S.names['r:' + it.url], note: box && box.note, reset: box2 && box2.reset && box2.reset.label, resume: Object.keys(S.resume).filter(k => k.startsWith('r:')).length, url: it.url };
+  });
+  ok(ren.title === 'My Morning FM' && ren.name && ren.name.t === 'My Morning FM' && ren.name.o === 'Test FM' && /A radio station/.test(ren.note || '') && /the station’s name \(Test FM\)/.test(ren.reset || '') && ren.resume === 0,
+    `Rename on a station: renamed (every row with its address), "A radio station" in the box, ↺ goes back to the station's name, still no resume point (${JSON.stringify(ren).slice(0, 220)})`);
+
   // 7. saved: a restart, Save to Playlists
   await ev(() => saveNow()); await sleep(800);
   allErrs.push(...errs); await app.close();
-  ({ app, win, errs } = await launch(H, { keep: true })); ev = (fn, arg) => win.evaluate(fn, arg); await sleep(1500);
+  ({ app, win, errs } = await launch(H, { keep: true })); ev = (fn, arg) => win.evaluate(fn, arg); await recUncaught(); await sleep(1500);
   const after = await ev(() => S.items.filter(i => i.type === 'radio').map(i => i.title));
-  ok(after.includes('Test FM') && after.includes('Old School FM') && after.includes('From a file'), `stations survive a restart (${after.length}: ${after.slice(0, 4).join(', ')}…)`);
+  ok(after.includes('My Morning FM') && !after.includes('Test FM') && after.includes('Old School FM') && after.includes('Negative FM'), `stations survive a restart (${after.length}: ${after.join(', ')})`);
   const m3u = path.join(tmp, 'saved.m3u8');
   await app.evaluate(({ dialog }, f) => { dialog.showSaveDialog = async () => ({ canceled: false, filePath: f }); }, m3u);
   const sv = await ev(() => P.savePlaylist(S.items.filter(i => i.type === 'radio').slice(0, 2), 'Stations'));
   const txt = fs.existsSync(m3u) ? fs.readFileSync(m3u, 'utf8') : '';
-  ok(sv && sv.saved && /#EXTINF:-1,Test FM\r?\nhttp:\/\/127\.0\.0\.1:\d+\/live\.mp3/.test(txt), `Save playlist writes stations as #EXTINF:-1 lines (${JSON.stringify(txt.slice(0, 120))})`);
+  ok(sv && sv.saved && /#EXTINF:-1,My Morning FM\r?\nhttp:\/\/127\.0\.0\.1:\d+\/live\.mp3/.test(txt), `Save playlist writes stations as #EXTINF:-1 lines (${JSON.stringify(txt.slice(0, 120))})`);
   const n1 = await ev(() => S.items.length);
   await ev((p) => addPaths([p]), m3u); await sleep(1000);
   const back = await ev((n) => S.items.slice(n).map(i => `${i.type}:${i.title}`), n1);
   ok(back.length === 2 && back.every(x => x.startsWith('radio:')), `and opening it again gives the stations back (${back.join(', ')})`);
+  const unc2 = await app.evaluate(() => global.__unc);
+  ok(unc2.length === 0, `no uncaught errors in the main process after the restart (${JSON.stringify(unc2).slice(0, 200)})`);
   allErrs.push(...errs);
   ok(allErrs.length === 0, `no page errors (${allErrs.slice(0, 3).join(' | ')})`);
   await app.close();
