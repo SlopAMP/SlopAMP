@@ -13,8 +13,12 @@
 //   - J: the box over the playlist, focused, opens on the playing item; every word must match the title or the file
 //     name, accents and case don't matter; arrows, Enter plays, Shift+Enter queues and the box stays, Esc closes
 //   - loops: drawing in the player and the video window, none while minimized or in the tray, back after; the video
-//     window's loop stops when it's closed; paused, the player's loop slows to a few frames a second; a lost
+//     window's loop stops when it's closed; paused, the player's loop (and the video window's) slows to a few frames a second; a lost
 //     "back on screen" message is caught within seconds
+//   - Butterchurn (WebGL by SwiftShader, its own launch): draws while playing; paused or stopped it holds its frame and
+//     draws nothing, its clock stops; Play goes on from the same frame at once; a preset chosen while paused draws
+//     through its blend, then holds; a resize while paused redraws the held frame at the new size (no frames); the
+//     visualizer turned on while paused draws a moment, then holds; minimized and back while paused: still held
 // Run (Linux, xvfb): SLOPAMP_ELECTRON=… xvfb-run -a node tests/play-401.js
 'use strict';
 const path = require('path'), os = require('os'), fs = require('fs');
@@ -258,8 +262,59 @@ const near = (a, b) => Math.abs(a - b) <= 2;
   await ev(() => { WM.onScreen.main = false; WM.onScreen.video = false; }); await sleep(3500);   // as if "back on screen" got lost
   R = await rate();
   ok(R.main >= 25 && R.video >= 25, `a lost "back on screen": drawing again within seconds (${JSON.stringify(R)}/s)`);
-  const md = await ev(() => !!MD.viz);
-  console.log(md ? 'note Butterchurn is running: its frames follow the video window\'s' : 'note Butterchurn can\'t run here (no WebGL under xvfb): BARS instead; its loop is the video window\'s');
+  allErrs.push(...errs);
+  await app.close();
+
+  // ---------------------------------------------------------------- 6. Butterchurn, paused and stopped
+  ({ app, win, errs } = await launch(path.join(os.tmpdir(), 'slopamp-test-401-md'), { args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader'] }));
+  ev = (fn, arg) => win.evaluate(fn, arg); trace(win); await sleep(800);
+  const song = fs.readdirSync(MEDIA).filter(f => /\.mp3$/i.test(f)).sort().map(f => path.join(MEDIA, f));
+  await ev((p) => addPaths(p), song.slice(0, 2)); await sleep(800);
+  await ev(() => { S.showVideo = true; S.vis.cycle = false; renderToggles(); setVisMode('milkdrop'); playIndex(0); });
+  const mdOn = await until(() => ev(() => MD.active && !!MD.viz && $('#artWrap').classList.contains('md')), 15000);
+  ok(mdOn, `Butterchurn runs here (WebGL by SwiftShader) (${JSON.stringify(await ev(() => ({ ok: MD.ok, active: MD.active })))})`);
+  if (mdOn) {
+    await sleep(1500);
+    const mdT = () => ev(() => MD.viz.renderer.time);
+    R = await rate();
+    ok(R.md >= 5 && (await ev(() => status)) === 'playing', `playing: Butterchurn draws (${R.md}/s)`);
+    await ev(() => pause()); await sleep(300);
+    let t1 = await mdT(); R = await rate(2500); let t2 = await mdT();
+    ok(R.md === 0 && t1 === t2 && !(await ev(() => LOOP.md)), `paused: Butterchurn holds its frame, draws nothing, its clock stops (${R.md}/s, time ${t1} → ${t2})`);
+    await ev(() => pause()); await sleep(250);
+    const t3 = await mdT(); R = await rate();
+    ok(R.md >= 5 && t3 > t2 && t3 - t2 < 1, `Play: Butterchurn goes on at once, from the same frame (${R.md}/s, time ${t2} → ${t3})`);
+    await ev(() => pause()); await sleep(300);
+    const before = await ev(() => S.vis.preset);
+    await ev(() => mdLoad(mdRandomName(), 1.5));
+    R = await rate(1500);
+    const after = await ev(() => S.vis.preset);
+    ok(after !== before && R.md >= 3, `a preset chosen while paused draws (its blend) (${R.md}/s, ${before} → ${after})`);
+    await sleep(1500); R = await rate();
+    ok(R.md === 0 && !(await ev(() => MD.viz.renderer.blending)), `…then holds again, the blend finished (${R.md}/s)`);
+    const sz = () => ev(() => ({ w: MD.w, h: MD.h, cw: $('#mdCanvas').width }));
+    const s1 = await sz(); const vb = await app.evaluate(() => global.__slopamp.wm.wins.get('video').getBounds());
+    const n1 = await ev(() => __phosphor.loops.n.md), f1 = await ev(() => MD.viz.renderer.frameNum);
+    await app.evaluate((_, b) => global.__slopamp.wm.wins.get('video').setBounds({ ...b, width: b.width + 120, height: b.height + 60 }), vb); await sleep(900);
+    const s2 = await sz(), n2 = await ev(() => __phosphor.loops.n.md), f2 = await ev(() => MD.viz.renderer.frameNum);
+    ok(s2.w > s1.w && s2.cw === s2.w && n2 === n1 && f2 === f1, `a resize while paused: the held frame is redrawn at the new size, no new frames (${JSON.stringify(s1)} → ${JSON.stringify(s2)}, frames ${f1} → ${f2})`);
+    await app.evaluate((_, b) => global.__slopamp.wm.wins.get('video').setBounds(b), vb); await sleep(600);
+    await app.evaluate(() => global.__slopamp.wm.wins.get('main').minimize()); await sleep(1000);
+    await app.evaluate(() => global.__slopamp.wm.wins.get('main').restore()); await sleep(3000);   // and the 2 s check after it
+    R = await rate();
+    ok(R.md === 0 && R.main <= 6 && R.video <= 6 && !(await ev(() => LOOP.md)), `minimized and back while paused: still held; the player and the video window a few frames a second (${JSON.stringify(R)}/s)`);
+    await ev(() => stop()); await sleep(300);
+    t1 = await mdT(); R = await rate(); t2 = await mdT();
+    ok((await ev(() => status)) === 'stopped' && R.md === 0 && t1 === t2, `stopped: held as well (${R.md}/s)`);
+    await ev(() => setVisMode('bars')); await sleep(500);
+    await ev(() => setVisMode('milkdrop')); await sleep(200);
+    R = await rate(600);
+    ok(R.md >= 3, `Butterchurn turned on while stopped draws a moment (${R.md}/s)…`);
+    await sleep(1200); R = await rate();
+    ok(R.md === 0, `…then holds (${R.md}/s)`);
+    await ev(() => play()); await sleep(400); R = await rate();
+    ok(R.md >= 5, `Play after Stop: Butterchurn draws again (${R.md}/s)`);
+  }
 
   allErrs.push(...errs);
   ok(allErrs.length === 0, `no page errors (${allErrs.slice(0, 3).join(' | ')})`);

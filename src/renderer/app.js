@@ -888,6 +888,7 @@ function setStatus(st) {
   }
   const was = status;
   status = st;
+  if (st === 'playing' && was !== 'playing') setTimeout(loopsWake, 0);      // 4.0.1: Butterchurn goes on from the held frame
   if (WM.body.contains('mini') && (was === 'stopped') !== (st === 'stopped')) syncWindows({ reflow: false });
   if (ytwVisible && typeof ytwRenderStatus === 'function') setTimeout(ytwRenderStatus, 0);
   updateDlButton();
@@ -1518,7 +1519,7 @@ WM.onDocs('paste', (e) => {
 });
 
 // ------------------------------------------------------------------ Butterchurn visualizer
-const MD = { hist: [], viz: null, ok: null, loading: null, keys: [], w: 0, h: 0, lastSwitch: 0, active: false, idleT: 0 };
+const MD = { hist: [], viz: null, ok: null, loading: null, keys: [], w: 0, h: 0, lastSwitch: 0, active: false, idleT: 0, until: 0 };
 const MD_CYCLE_MS = 30000;
 function mdWanted() {
   return S.vis.mode === 'milkdrop' && MD.ok !== false && engine === 'local' && $('#artWrap').classList.contains('show');
@@ -1589,6 +1590,7 @@ function mdLoad(name, blend = 2.7, fromHistory) {
   try { MD.viz.loadPreset(window.butterchurnPresets[name], blend); } catch (e) { console.warn('preset', name, e); }
   if (!fromHistory && S.vis.preset && S.vis.preset !== name) { MD.hist.push(S.vis.preset); if (MD.hist.length > 100) MD.hist.shift(); }
   S.vis.preset = name; MD.lastSwitch = performance.now();
+  mdRun(blend * 1000 + 1000);          // paused: show the new preset (its blend, then a second more), then hold
   renderMdName();
   mdShowControls(); saveSoon();
 }
@@ -1608,8 +1610,21 @@ function mdSize(force) {
   MD.w = w; MD.h = h; c.width = w; c.height = h;
   if (MD.viz) MD.viz.setRendererSize(w, h);
 }
+// 4.0.1: paused or stopped, Butterchurn holds its last frame (like a paused video) and draws nothing. Its clock
+// counts frames, so Play carries on from the same picture. A preset chosen while paused (or the visualizer turned
+// on) draws through its blend and a second more, then holds again; a resize redraws the held frame at the new size
+// (setRendererSize does that without moving time).
+const mdHold = () => status !== 'playing' && performance.now() > MD.until;
+function mdRun(ms, resetCycle) {
+  if (ms) MD.until = Math.max(MD.until, performance.now() + ms);
+  if (!MD.active || !WM.onScreen.video || LOOP.md || mdHold()) return;
+  LOOP.md = true; mdSize(true);
+  if (resetCycle) MD.lastSwitch = performance.now();
+  VW().requestAnimationFrame(mdFrame);
+}
 function mdFrame(now) {
   if (!MD.active || !WM.onScreen.video) { LOOP.md = false; return; }      // 4.0.1: stops off screen (loopsWake)
+  if (mdHold()) { LOOP.md = false; return; }                             // paused/stopped: hold the frame (mdRun)
   VW().requestAnimationFrame(mdFrame);     // the visualizer window's own frames (keeps going if the player is covered)
   if (VW().document.hidden || !WM.isShown('video')) return;
   if (WM.state.video.shade && !WM.body.contains('fs')) return;
@@ -1626,7 +1641,7 @@ async function updateVisLayer() {
   if (want && !(await mdEnsure())) return;
   const on = mdWanted() && !!MD.viz;
   $('#artWrap').classList.toggle('md', on);
-  if (on && !MD.active) { MD.active = true; MD.lastSwitch = performance.now(); if (!LOOP.md && WM.onScreen.video) { LOOP.md = true; VW().requestAnimationFrame(mdFrame); } mdShowControls(); }
+  if (on && !MD.active) { MD.active = true; MD.lastSwitch = performance.now(); mdRun(1000); mdShowControls(); }
   else if (!on) MD.active = false;
   renderVisBar(); renderVisPanel();
 }
@@ -7757,7 +7772,7 @@ function seekPct() {
 }
 // 4.0.1: each loop stops while its window is off screen (minimized, hidden, in the tray: windows.js tells us,
 // WM.onScreen) and starts again when it's back (loopsWake). Paused or stopped, once the spectrum has fallen flat,
-// the player's loop draws 4 times a second (enough for the clock's blink) instead of every frame.
+// the player's loop and the video window's draw 4 times a second (enough for the clock's blink) instead of every frame.
 const LOOP = { main: false, video: false, md: false };
 const LOOPN = { main: 0, video: 0, md: 0 };      // frames drawn, for the tests (window.__phosphor.loops)
 const SLOW_MS = 250;
@@ -7788,18 +7803,26 @@ function tickVideo(ts) {
   }
   renderSubs();
   drawBigVis();
-  VW().requestAnimationFrame(tickVideo);
+  if (visFlat() && !seeking) setTimeout(() => VW().requestAnimationFrame(tickVideo), SLOW_MS);    // paused: as the player's
+  else VW().requestAnimationFrame(tickVideo);
 }
 function loopsWake() {
   if (WM.onScreen.main && !LOOP.main) { LOOP.main = true; requestAnimationFrame(tick); }
   if (WM.onScreen.video && !LOOP.video) { LOOP.video = true; VW().requestAnimationFrame(tickVideo); }
-  if (WM.onScreen.video && MD.active && !LOOP.md) { LOOP.md = true; mdSize(true); MD.lastSwitch = performance.now(); VW().requestAnimationFrame(mdFrame); }
+  const back = WM.onScreen.video && !MD.wasOn;
+  if (WM.onScreen.video && MD.active && !LOOP.md) {
+    if (!mdHold()) mdRun(0, back);                    // the 30 s preset timer starts again only after being off screen
+    else if (back && MD.viz && MD.viz.renderer && MD.viz.renderer.frameNum > 0) mdSize(true);   // held: redraw it once
+  }
+  MD.wasOn = WM.onScreen.video;
 }
 WM.onScreenChange = loopsWake;
+// held (paused): a new size redraws the held frame; playing, mdFrame resizes it anyway
+new (VW().ResizeObserver)(() => { if (MD.active && !LOOP.md && MD.viz) mdSize(false); }).observe($('#artWrap'));
 // a missed "back on screen" (a window manager that doesn't say) must never leave the visualizer frozen: while a
 // loop is stopped, ask every 2 s
 setInterval(async () => {
-  if (LOOP.main && LOOP.video && (LOOP.md || !MD.active)) return;
+  if (LOOP.main && LOOP.video && (LOOP.md || !MD.active || mdHold())) return;
   const v = await P.wmOnScreen().catch(() => null);
   if (v) { WM.onScreen = { ...WM.onScreen, ...v }; loopsWake(); }
 }, 2000);
