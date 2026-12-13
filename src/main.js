@@ -618,7 +618,7 @@ function expandPaths(paths, out = [], depth = 0) {
         const kids = fs.readdirSync(p).sort((a, b) => a.localeCompare(b, undefined, { numeric: true })).map(n => path.join(p, n));
         expandPaths(kids, out, depth + 1);
       } else if (isMediaFile(p)) out.push(p);
-      else if (/\.(m3u8?|pls)$/i.test(p)) out.push(...readPlaylistFile(p));
+      else if (/\.(m3u8?|pls)$/i.test(p)) out.push(...readPlaylistFile(p, true));
     } catch (_) {}
   }
   return out;
@@ -628,15 +628,20 @@ function expandPaths(paths, out = [], depth = 0) {
 function parsePlaylistFile(p) {
   const dir = path.dirname(p);
   let text = '';
-  try { text = fs.readFileSync(p, 'utf8').replace(/^\uFEFF/, ''); } catch (_) { return []; }
+  try { text = fs.readFileSync(p, 'utf8'); } catch (_) { return []; }
   const resolveLoc = (l) => {
     if (/^https?:\/\//i.test(l)) return l;
     if (/^file:\/\//i.test(l)) { try { return require('url').fileURLToPath(l); } catch (_) { return null; } }
     if (/^[a-z]+:\/\//i.test(l)) return null;
     return path.resolve(dir, l);
   };
+  return parsePlaylistText(text, /\.pls$/i.test(p), resolveLoc);
+}
+// 4.1.0: also a playlist fetched from the web (radio: a station's .pls / .m3u link); resolveLoc: a line -> a location or null
+function parsePlaylistText(text, pls, resolveLoc) {
+  text = String(text || '').replace(/^\uFEFF/, '');
   const out = [];
-  if (/\.pls$/i.test(p)) {
+  if (pls) {
     const rows = {};
     for (const line of text.split(/\r?\n/)) {
       const m = /^(File|Title|Length)(\d+)=(.*)$/i.exec(line.trim());
@@ -662,6 +667,50 @@ function parsePlaylistFile(p) {
     pending = null;
   }
   return out;
+}
+
+// ---------- 4.1.0: internet radio
+// What a link that isn't YouTube or X is: a station (sound, icy-* headers, or Shoutcast's "ICY 200 OK", which Chromium
+// reads as HTTP/0.9: no headers, the lines at the start of the body), a playlist of stations (.pls / .m3u, fetched and
+// read), an HLS stream (#EXT-X-: Chromium can't play those, not in 4.1.0), or something else. Through net.fetch:
+// Chromium's network stack and the system's proxy settings, as the player's own relay (media.js /r/).
+async function probeRadio(url) {
+  let u; try { u = new URL(String(url || '')); } catch (_) { return { kind: 'other' }; }
+  if (!/^https?:$/.test(u.protocol)) return { kind: 'other' };
+  const ac = new AbortController(); const timer = setTimeout(() => ac.abort(), 12000);
+  try {
+    const res = await net.fetch(u.href, { headers: { 'Icy-MetaData': '1' }, signal: ac.signal, redirect: 'follow', cache: 'no-store' });
+    if (res.status >= 400) { try { await res.body?.cancel(); } catch (_) {} return { kind: 'error', status: res.status }; }
+    const ct = (res.headers.get('content-type') || '').split(';')[0].trim().toLowerCase();
+    const listy = /x-scpls|mpegurl|vnd\.apple\.mpegurl/.test(ct) || /\.(pls|m3u8?)$/i.test(u.pathname);
+    let buf = Buffer.alloc(0);
+    const reader = res.body ? res.body.getReader() : null;
+    while (reader && buf.length < 262144) {
+      const { value, done } = await reader.read();
+      if (done) break;
+      buf = Buffer.concat([buf, Buffer.from(value)]);
+      const start = buf.subarray(0, 12).toString('latin1');
+      if (!listy && !/^(\[playlist\]|#EXTM3U)/i.test(start.trimStart()) && buf.length >= 12) break;    // sound: a few bytes are enough
+    }
+    try { reader && reader.cancel(); } catch (_) {}
+    const text = buf.toString('utf8');
+    const head = (h) => res.headers.get(h) || '';
+    if (/^ICY /.test(buf.subarray(0, 4).toString('latin1'))) {
+      const m = /\r\nicy-name:([^\r\n]*)/i.exec(buf.toString('latin1'));
+      return { kind: 'stream', name: m ? m[1].trim().slice(0, 200) : '' };
+    }
+    if (listy || /^(\[playlist\]|#EXTM3U)/i.test(text.trimStart())) {
+      if (/#EXT-X-/i.test(text)) return { kind: 'hls' };
+      const pls = /x-scpls/.test(ct) || /\.pls$/i.test(u.pathname) || /^\[playlist\]/i.test(text.trimStart());
+      const entries = parsePlaylistText(text, pls, (l) => { try { const v = new URL(l, u.href); return /^https?:$/.test(v.protocol) ? v.href : null; } catch (_) { return null; } })
+        .slice(0, 500).map(e => ({ url: e.loc, title: e.title || '' }));
+      return entries.length ? { kind: 'list', entries } : { kind: 'other' };
+    }
+    if (/^(audio\/|application\/ogg)/.test(ct) || head('icy-name') || head('icy-metaint') || head('icy-br')) return { kind: 'stream', name: head('icy-name').trim().slice(0, 200) };
+    return { kind: 'other', type: ct };
+  } catch (e) {
+    return { kind: 'error', error: ac.signal.aborted ? 'timeout' : String(e && e.message || e) };
+  } finally { clearTimeout(timer); ac.abort(); }      // the station's connection closes (a probe isn't a listener)
 }
 
 // ---------- Rename (2.6): a file on disk gets a new name; SlopAMP's own records follow it
@@ -729,9 +778,10 @@ function fileRenamed(from, to) {
   return { playlists: pls };
 }
 
-function readPlaylistFile(p) {
-  return parsePlaylistFile(p).map(e => e.loc)
-    .filter(l => /^https?:/i.test(l) || (fs.existsSync(l) && isMediaFile(l)));
+// links: as { loc, title } (4.1.0: a station keeps its name from the playlist); files: their paths
+function readPlaylistFile(p, linkTitles) {
+  return parsePlaylistFile(p).filter(e => /^https?:/i.test(e.loc) || (fs.existsSync(e.loc) && isMediaFile(e.loc)))
+    .map(e => (linkTitles && /^https?:/i.test(e.loc) && e.title ? { loc: e.loc, title: e.title, duration: 0 } : e.loc));
 }
 
 const VIDEO_EXT_RE = /\.(mp4|m4v|mkv|avi|mov|wmv|webm|flv|mpe?g|ts|m2ts|mts|vob|3gp|ogv|divx|asf|rmvb?|f4v)$/i;
@@ -803,6 +853,7 @@ async function describeFiles(paths) {
   const workers = Array.from({ length: 4 }, async () => {
     while (queue.length) {
       const f = queue.shift();
+      if (typeof f === 'object') { out.push({ url: f.loc, title: f.title, key: f }); continue; }     // a link with its playlist title
       if (/^https?:/i.test(f)) { out.push({ url: f }); continue; }
       // 2.9.6: an MP3's tags and length are read from the file itself (mp3info.js); ffprobe only when that can't
       // eslint-disable-next-line no-await-in-loop
@@ -818,7 +869,8 @@ async function describeFiles(paths) {
   await Promise.all(workers);
   // keep original order
   const order = new Map(files.map((f, i) => [f, i]));
-  out.sort((a, b) => order.get(a.path || a.url) - order.get(b.path || b.url));
+  out.sort((a, b) => order.get(a.key || a.path || a.url) - order.get(b.key || b.path || b.url));
+  for (const o of out) delete o.key;
   return out;
 }
 
@@ -1250,6 +1302,13 @@ function registerIpc() {
   });
   ipcMain.handle('web:meta', (_e, url) => fetchMeta(url));
   // 2.8: an X post's video link for the player (opts: fresh = ask X again, prefetch = the next item, early)
+  // 4.1.0: internet radio: what a link is, and a relay for a station (media.js /r/, /rt/ through FFmpeg)
+  ipcMain.handle('radio:probe', (_e, url) => probeRadio(url));
+  ipcMain.handle('radio:open', (_e, url) => {
+    if (!server || typeof url !== 'string' || !/^https?:\/\//i.test(url) || url.length > 4000) return null;
+    const key = server.registerRadio(url);
+    return { key, url: `${server.base}/r/${key}`, transcoded: `${server.base}/rt/${key}` };
+  });
   ipcMain.handle('x:resolve', (_e, url, opts) => (xstream ? xstream.resolve(url, opts && typeof opts === 'object' ? { fresh: !!opts.fresh, height: +opts.height || 720 } : {}) : { ok: false, code: 'other', error: 'not ready' }));
   ipcMain.handle('web:resolve', async (_e, urls) => {
     const list = (Array.isArray(urls) ? urls : []).filter(u => typeof u === 'string' && /^https?:\/\/t\.co\/\w{1,30}\/?$/i.test(u)).slice(0, 100);
@@ -1434,6 +1493,7 @@ app.whenReady().then(async () => {
   });
   // 2.8: X posts play without downloading: yt-dlp gives the video link, the media server passes the video through
   server.fetch = (u, o) => net.fetch(u, o);
+  server.onRadio = (key, info) => { if (win && !win.isDestroyed()) win.webContents.send('radio:meta', key, info); };   // 4.1.0
   xstream = new XStream({ downloader, server, log });
   // Only the installed Windows build updates itself; the portable exe and dev runs just open the download page.
   // macOS: the same as the portable exe for now: SlopAMP says a new version is out (one with a .dmg) and opens the

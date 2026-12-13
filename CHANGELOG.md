@@ -1,5 +1,14 @@
 # Changelog
 
+## 4.1.0 — not released yet
+
+Internet radio, a choice of where the sound goes, and a lighter visualizer.
+
+- **Internet radio.** Paste or drop a station's link (or its .pls / .m3u), or open a .pls / .m3u file of stations, and it plays like any song in the playlist, in any tab: through the EQ, the visualizers and the Sound output. A station is named from what it sends (icy-name), shows LIVE in its row and on the clock, and the song playing (the station's titles) shows in the marquee, the row's tooltip, the tray and the system's now-playing panel. Pause hangs up and Play goes back to live; seeking and speed are off. When the stream drops, SlopAMP reconnects (after 1, 2, 4, 8 and 15 s) instead of moving on; a station that stays gone shows Retry and Skip. Stations are saved in tabs and in saved playlists, and J finds them by name or address. Stations in codecs Chromium can't play (such as WMA) go through FFmpeg. HLS streams (.m3u8 in pieces) aren't supported yet and say so. Download, CLIP and Convert aren't offered for stations.
+- **Sound output.** Choose the device SlopAMP plays to: Settings → Playback, right-click on a volume slider, or the tray's Sound output menu. The choice is kept by name; when that device is unplugged SlopAMP plays on System default (with a note) and goes back to it when it returns. YouTube (playing in its own player) stays on System default.
+- **Butterchurn loads only the presets it needs.** The 1,731 presets are now in 45 pieces loaded as they're picked (at most 3 kept), instead of one 8.8 MB file at start: about 1 MB of memory instead of 20.
+- Tests: `tests/presets-410.js`, `tests/output-410.js`, `tests/radio-410.js`.
+
 ## 4.0.1 — released Dec 13, 2026
 
 Two classic Winamp keys, a lighter player when it's out of sight, and a calmer first start.

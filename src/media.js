@@ -21,6 +21,71 @@ const MIME = {
   '.opus': 'audio/ogg', '.ogv': 'video/ogg', '.aac': 'audio/aac'
 };
 
+// ---------- 4.1.0: internet radio helpers ----------
+const { Transform } = require('stream');
+// "ICY 200 OK" + header lines + blank line, read from the start of the body (up to 16 KB); null if it isn't one
+function readIcyHead(body) {
+  return new Promise((resolve) => {
+    let buf = Buffer.alloc(0), done = false;
+    const finish = (v) => { if (done) return; done = true; body.off('data', onData); body.off('end', onEnd); body.pause(); resolve(v); };
+    const onEnd = () => finish(null);
+    const onData = (d) => {
+      buf = Buffer.concat([buf, d]);
+      if (buf.length >= 4 && buf.subarray(0, 4).toString('latin1') !== 'ICY ' && !/^HTTP\//.test(buf.subarray(0, 5).toString('latin1'))) { body.unshift(buf); return finish(null); }
+      const end = buf.indexOf('\r\n\r\n');
+      if (end < 0) { if (buf.length > 16384) { body.unshift(buf); finish(null); } return; }
+      const head = new Map();
+      for (const line of buf.subarray(0, end).toString('latin1').split('\r\n').slice(1)) {
+        const i = line.indexOf(':'); if (i > 0) head.set(line.slice(0, i).trim().toLowerCase(), line.slice(i + 1).trim());
+      }
+      finish({ head, rest: buf.subarray(end + 4) });
+    };
+    body.on('data', onData); body.on('end', onEnd);
+  });
+}
+// the stream's own type, or one Chromium knows for it (aacp is HE-AAC in ADTS; Ogg Vorbis / Opus)
+// what Chromium plays itself (the rest goes through FFmpeg: /rt/)
+const RADIO_NATIVE = /^(audio\/(mpeg|aac|ogg|opus|flac|x-flac|wav|x-wav|wave|mp4|x-m4a|webm)|video\/(mp4|webm|ogg|mp2t))$/;
+function radioMime(ct, url) {
+  const t = String(ct || '').split(';')[0].trim().toLowerCase();
+  if (/^audio\/(mpeg|mp3|x-mpeg|mpeg3|x-mp3)$/.test(t)) return 'audio/mpeg';
+  if (/^audio\/(aac|aacp|x-aac|x-aacp)$/.test(t)) return 'audio/aac';
+  if (/^(audio\/(ogg|opus|vorbis|x-ogg)|application\/ogg)$/.test(t)) return 'audio/ogg';
+  if (/^(audio|video)\//.test(t)) return t;
+  const ext = (/\.([a-z0-9]{2,4})(?:[?#]|$)/i.exec(String(url || '')) || [])[1];
+  return MIME['.' + String(ext || '').toLowerCase()] || 'audio/mpeg';
+}
+// cuts the metadata blocks out of an ICY stream: metaint bytes of sound, one length byte (x16), the block, and so on;
+// StreamTitle='…' goes to onSong (UTF-8, or Latin-1 when it isn't valid UTF-8)
+class IcyStrip extends Transform {
+  constructor(metaint, onSong) { super(); this.metaint = metaint; this.left = metaint; this.need = -1; this.meta = []; this.got = 0; this.onSong = onSong; this.last = null; }
+  _transform(chunk, _enc, cb) {
+    let i = 0;
+    while (i < chunk.length) {
+      if (this.left > 0) {
+        const n = Math.min(this.left, chunk.length - i);
+        this.push(chunk.subarray(i, i + n)); i += n; this.left -= n;
+      } else if (this.need < 0) {
+        this.need = chunk[i++] * 16; this.meta = []; this.got = 0;
+        if (!this.need) { this.need = -1; this.left = this.metaint; }
+      } else {
+        const n = Math.min(this.need - this.got, chunk.length - i);
+        this.meta.push(chunk.subarray(i, i + n)); this.got += n; i += n;
+        if (this.got >= this.need) { this.song(Buffer.concat(this.meta)); this.need = -1; this.left = this.metaint; }
+      }
+    }
+    cb();
+  }
+  song(b) {
+    const raw = b.subarray(0, b.indexOf(0) >= 0 ? b.indexOf(0) : b.length);
+    let s; try { s = new TextDecoder('utf-8', { fatal: true }).decode(raw); } catch (_) { s = raw.toString('latin1'); }
+    const m = /StreamTitle='([\s\S]*?)';/.exec(s);
+    if (!m) return;
+    const t = m[1].trim().slice(0, 300);
+    if (t !== this.last) { this.last = t; this.onSong(t); }
+  }
+}
+
 class MediaServer {
   constructor({ uiDir, ffmpegDir, log }) {
     this.uiDir = uiDir;
@@ -35,6 +100,8 @@ class MediaServer {
     this.port = 0;
     this.remote = new Map();    // 2.8: key -> { url, headers } (an X post's video, passed through by /x/<key>)
     this.fetch = null;          // set by main.js: Electron's net.fetch (Chromium's network stack and proxy settings)
+    this.radio = new Map();     // 4.1.0: key -> { url } (an internet radio station, relayed by /r/<key>)
+    this.onRadio = null;        // set by main.js: (key, { name, br, sr, ch, genre } | { song }) -> the player
   }
 
   start() {
@@ -117,6 +184,81 @@ class MediaServer {
     const body = Readable.fromWeb(up.body);
     body.on('error', () => res.destroy());
     body.pipe(res);
+  }
+
+  // ---------- 4.1.0: internet radio ----------
+  // The player can't take a station's URL itself (the page only plays media from this server, and a stream from
+  // another site would come out of the EQ / visualizer silent), so /r/<key> relays it: asked with Icy-MetaData: 1,
+  // the station's name / bitrate come from its icy-* headers, and its song titles (StreamTitle, every icy-metaint
+  // bytes) are cut out of the sound and sent to the player (onRadio). Shoutcast v1 answers "ICY 200 OK", which
+  // Chromium reads as HTTP/0.9 (no headers, the header lines at the start of the body): parsed here.
+  registerRadio(url) {
+    const k = crypto.randomBytes(16).toString('hex');
+    this.radio.set(k, { url });
+    if (this.radio.size > 64) this.radio.delete(this.radio.keys().next().value);
+    return k;
+  }
+  async serveRadio(req, res, k, raw) {
+    const r = this.radio.get(k);
+    const fetcher = this.fetch || (typeof fetch === 'function' ? fetch : null);
+    if (!r || !fetcher) { res.writeHead(404); return res.end(); }
+    const ac = new AbortController();
+    let done = false;           // aborting net.fetch after its body was handed on can hang the main process: cancel the body
+    res.on('close', () => { if (!done) ac.abort(); });
+    let up;
+    try { up = await fetcher(r.url, { headers: { 'Icy-MetaData': '1' }, signal: ac.signal, redirect: 'follow', cache: 'no-store' }); } catch (e) {
+      if (!ac.signal.aborted) this.log('radio: no answer', e && e.message);
+      if (!res.headersSent) res.writeHead(502);
+      return res.end();
+    }
+    if (up.status >= 400) {
+      this.log('radio: the station answered', up.status);
+      try { await up.body?.cancel(); } catch (_) {}
+      res.writeHead(up.status, { 'Cache-Control': 'no-store' }); return res.end();
+    }
+    if (!up.body) { res.writeHead(502); return res.end(); }
+    const { Readable } = require('stream');
+    const body = Readable.fromWeb(up.body);
+    let head = new Map([...up.headers].map(([a, b]) => [a.toLowerCase(), b]));
+    let first = null;
+    if (!head.get('content-type')) {          // maybe "ICY 200 OK" (HTTP/0.9 to Chromium): the headers are in the body
+      const got = await readIcyHead(body);
+      if (got) { head = got.head; first = got.rest; }
+    }
+    const metaint = parseInt(head.get('icy-metaint') || '', 10) || 0;
+    const info = { name: (head.get('icy-name') || '').trim().slice(0, 200), genre: (head.get('icy-genre') || '').trim().slice(0, 100), br: parseInt(head.get('icy-br') || '', 10) || 0 };
+    const ai = Object.fromEntries(String(head.get('ice-audio-info') || '').split(';').map(x => x.split('=')).filter(x => x.length === 2).map(([a, b]) => [a.trim().toLowerCase(), b.trim()]));
+    info.br = info.br || parseInt(ai['ice-bitrate'] || ai.bitrate || '', 10) || 0;
+    info.sr = parseInt(ai['ice-samplerate'] || ai.samplerate || '', 10) || 0;
+    info.ch = parseInt(ai['ice-channels'] || ai.channels || '', 10) || 0;
+    const type = radioMime(head.get('content-type'), r.url);
+    if (this.onRadio && !raw) this.onRadio(k, info);
+    if (!raw && !RADIO_NATIVE.test(type)) {     // WMA, AMR…: Chromium may even "play" them, silently: through FFmpeg instead
+      done = true; body.destroy(); res.writeHead(307, { Location: `/rt/${k}`, 'Cache-Control': 'no-store' }); return res.end();
+    }
+    const out = { 'Content-Type': type, 'Cache-Control': 'no-store' };
+    if (!metaint && head.get('content-length')) out['Content-Length'] = head.get('content-length');   // a plain file behind a link
+    res.writeHead(200, out);
+    if (req.method === 'HEAD') { done = true; body.destroy(); return res.end(); }
+    const strip = metaint ? new IcyStrip(metaint, (song) => { if (this.onRadio) this.onRadio(k, { song }); }) : null;   // titles: from FFmpeg's read too
+    const sink = strip ? strip : res;
+    if (strip) { strip.pipe(res); strip.on('error', () => res.destroy()); }
+    body.on('error', () => res.destroy());
+    if (first && first.length) sink.write(first);
+    body.pipe(sink);
+  }
+  // a station Chromium can't decode (an unusual codec): FFmpeg reads our own /r/ relay (so it needs no TLS of its own)
+  // and makes AAC in fragmented MP4, as /s/ does for files
+  serveRadioTranscoded(req, res, k) {
+    if (!this.radio.has(k)) { res.writeHead(404); return res.end(); }
+    if (this.onRadio) this.onRadio(k, { tc: true });
+    const args = ['-hide_banner', '-v', 'error', '-nostdin', '-i', `${this.base}/r/${k}?raw=1`, '-map', '0:a:0', '-vn', '-c:a', 'aac', '-b:a', '192k', '-ac', '2',
+      '-f', 'mp4', '-movflags', 'frag_keyframe+empty_moov+default_base_moof', '-frag_duration', '500000', 'pipe:1'];
+    const p = this.track(spawn(this.ffmpeg, args, { windowsHide: true }));
+    res.writeHead(200, { 'Content-Type': 'audio/mp4', 'Cache-Control': 'no-store' });
+    p.stdout.pipe(res);
+    p.on('error', () => res.destroy());
+    res.on('close', () => { try { p.kill('SIGKILL'); } catch (_) {} });
   }
 
   // ---------- probing ----------
@@ -202,6 +344,8 @@ class MediaServer {
     const route = parts[0];
     if (route === 'app') return this.serveStatic(res, parts.slice(1));
     if (route === 'x') return this.serveRemote(req, res, parts[1] || '');
+    if (route === 'r') return this.serveRadio(req, res, (parts[1] || '').split('.')[0], url.searchParams.has('raw'));          // 4.1.0
+    if (route === 'rt') return this.serveRadioTranscoded(req, res, (parts[1] || '').split('.')[0]);
     const key = (parts[1] || '').split('.')[0];
     const file = this.keys.get(key);
     if (!file) { res.writeHead(404); return res.end(); }

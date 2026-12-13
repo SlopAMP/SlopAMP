@@ -111,6 +111,8 @@ input[type=range]:focus { outline: none; }
 #list li .tag.ytm { color: var(--danger-74); }
 #list li .tag.live { color: var(--red); border-color: var(--red); text-shadow: 0 0 4px var(--danger-63-a60); }
 #list li .tag.live::before { content: ''; display: inline-block; width: 6px; height: 6px; border-radius: 50%; background: var(--red); margin-right: 4px; vertical-align: 1px; box-shadow: 0 0 5px var(--red); animation: livepulse 1.4s ease-in-out infinite; }
+#list li .tag.radio::before { animation: none; }      /* 4.1.0: a station's LIVE dot pulses only while it plays */
+#list li.cur .tag.radio::before { animation: livepulse 1.4s ease-in-out infinite; }
 @keyframes livepulse { 0%,100% { opacity: 1; } 50% { opacity: .25; } }
 .tog-ico { width: 9px; height: 9px; fill: currentColor; margin-right: 5px; vertical-align: -1px; }
 .badge { margin-left: auto; color: var(--badge); width: 22px; height: 22px; filter: drop-shadow(0 0 4px var(--badge-glow)); }

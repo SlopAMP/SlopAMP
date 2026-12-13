@@ -202,21 +202,56 @@ async function fillWebMeta(it) {
 }
 
 // A link -> a new playlist item, or null (not a YouTube video or an X post)
+// 4.1.0: an internet radio station (any http(s) link that isn't YouTube or X; main.js probeRadio says what it is)
+const radioUrlOk = (u) => { try { return /^https?:$/.test(new URL(String(u)).protocol); } catch (_) { return false; } };
+const radioHost = (u) => { try { return new URL(u).hostname.replace(/^www\./, ''); } catch (_) { return 'Radio station'; } };
+function radioItem(url, title) { return { id: nid(), type: 'radio', url, title: String(title || '').trim().slice(0, 200) || radioHost(url), duration: 0, hasVideo: false }; }
 function linkItem(u, title) {
   const p = parseWebUrl(u); if (p) return webItem(p, title);
   const x = parseXUrl(u); if (x) return xItem(x, title);
   return null;
 }
-const SKIP_MSG = (bad, none) => (none ? 'Only YouTube videos and X posts can be added.' : `${bad} link(s) skipped — only YouTube videos and X posts can be added.`);
+const SKIP_MSG = (bad, none) => (none ? 'Only links can be added here: YouTube videos, X posts and radio stations.' : `${bad} item(s) skipped — only YouTube videos, X posts and radio stations (links) can be added.`);
 function addUrls(urls, at) {
   if (urls.some(isTco)) return expandShortLinks(urls).then(u => addUrls(u.map(x => (isTco(x) ? 'about:blank' : x)), at));   // unresolved: skipped
   const added = [];
   let bad = 0;
-  for (const u of urls) { const it = linkItem(u); if (it) added.push(it); else bad++; }
+  for (const u of urls) { const it = linkItem(u) || (radioUrlOk(u) ? radioItem(u) : null); if (it) added.push(it); else bad++; }
   if (bad) toast(SKIP_MSG(bad, !added.length));
+  for (const it of added) if (it.type === 'radio') radioCheck(it);      // 4.1.0: before it can play (loadRadio waits)
   insertItems(added, at);
-  added.forEach(fillWebMeta);
+  added.forEach(it => { if (it.type !== 'radio') fillWebMeta(it); });
   return added;
+}
+// 4.1.0: a link just added that isn't YouTube or X: a station (named from its icy-name), a .pls / .m3u of stations (the
+// row becomes them), an HLS stream (not yet) or something else (taken out, with a toast); a station that doesn't
+// answer stays (it may be down for now). loadRadio waits for the check.
+function radioCheck(it) {
+  const p = (async () => {
+    const r = await P.radioProbe(it.url).catch(() => ({ kind: 'error' }));
+    const t = tabOf(it), host = radioHost(it.url);
+    if (!t) return {};
+    if (r.kind === 'stream') { if (r.name && it.title === host) { it.title = r.name.slice(0, 200); renderList(); saveSoon(); if (curItem() === it) setMarquee(it); } return {}; }
+    if (r.kind === 'list') {
+      const items = r.entries.filter(e => radioUrlOk(e.url)).map(e => radioItem(e.url, e.title));
+      const i = t.items.indexOf(it);
+      if (i < 0 || !items.length) return {};
+      t.items.splice(i, 1, ...items);
+      if (t.current > i) t.current += items.length - 1;
+      QUEUE = QUEUE.filter(id => id !== it.id);
+      renderList(); saveSoon();
+      toast(items.length > 1 ? `${items.length} stations added from ${host}` : `Station added: ${items[0].title}`, 2200);
+      return { first: items[0] };
+    }
+    if (r.kind === 'error') { toast(`Couldn’t reach ${host}${r.status ? ` (it answered ${r.status})` : ''} — the station is kept; it’s tried again when it plays.`, 4000); return {}; }
+    const i = t.items.indexOf(it);
+    if (i >= 0) { t.items.splice(i, 1); if (t.current > i) t.current--; else if (t.current === i) t.current = -1; QUEUE = QUEUE.filter(id => id !== it.id); renderList(); saveSoon(); }
+    toast(r.kind === 'hls' ? `${host}: HLS streams (.m3u8 in pieces) can’t be played yet.` : `${host}: that link isn’t a radio station, a YouTube video or an X post.`, 4000);
+    return { removed: true };
+  })();
+  RADIO_CHECKS.set(it.id, p);
+  p.finally(() => RADIO_CHECKS.delete(it.id));
+  return p;
 }
 
 async function addPaths(paths, at) {
@@ -238,9 +273,9 @@ function addDescribed(res, at, autoplay = true, label = 'Adding') {
   let bad = 0;
   for (const r of res) {
     if (r.url) {
-      const it = linkItem(r.url, r.title || undefined);
+      const it = linkItem(r.url, r.title || undefined) || (radioUrlOk(r.url) ? radioItem(r.url, r.title) : null);   // 4.1.0: a station
       if (!it) { bad++; continue; }
-      items.push(it); web.push(it);
+      items.push(it); if (it.type !== 'radio') web.push(it);
       continue;
     }
     items.push(fillMark({ id: nid(), type: 'file', path: r.path, title: r.title, duration: r.duration || 0, hasVideo: !!r.hasVideo, missing: !!r.missing }, r));
@@ -306,7 +341,7 @@ function fillRows(batch) {
     const li = lis[i]; if (!li || +li.dataset.i !== i) continue;
     const t = li.querySelector('.t'), d = li.querySelector('.d');
     if (t && t.textContent !== it.title) t.textContent = it.title;
-    if (d && !d.classList.contains('ago')) d.textContent = it.live ? '' : fmtShort(it.duration);
+    if (d && !d.classList.contains('ago')) d.textContent = it.live || it.type === 'radio' ? '' : fmtShort(it.duration);
     any = true;
   }
   if (any && Date.now() - FILL.t > 500) { FILL.t = Date.now(); updatePlTime(); }
@@ -339,7 +374,7 @@ function insertItems(items, at, autoplay = true) {
 
 // ------------------------------------------------------------------ engines
 const video = $('#video');
-const L = { prep: null, offset: 0, token: 0, duration: 0, triedStream: false, triedTranscode: false, pendingSeek: 0, x: null };   // x: the X post streaming (2.8)
+const L = { prep: null, offset: 0, token: 0, duration: 0, triedStream: false, triedTranscode: false, pendingSeek: 0, x: null, radio: null };   // x: the X post streaming (2.8); radio: the station playing (4.1.0)
 let yt = null, ytApi = null, ytPendingItem = null, ytDuration = 0;
 
 function showLayer(name) {
@@ -404,7 +439,7 @@ function showBusy(on) { $('#busy').classList.toggle('hidden', !on); }
 
 function stopEngines(keep) {
   if (keep !== 'local') {
-    L.token++; L.x = null; video.loop = false; xTagHide();
+    L.token++; L.x = null; radioOff(); video.loop = false; xTagHide();
     video.pause(); video.removeAttribute('src'); video.load();
   }
   if (keep !== 'youtube' && yt && yt.stopVideo) { try { yt.stopVideo(); } catch (_) {} }
@@ -425,7 +460,7 @@ function localPathOf(item) {
 }
 async function loadLocal(item, startAt = 0, opts = {}) {
   const token = ++L.token;
-  L.x = null; video.loop = false; xTagHide();
+  L.x = null; radioOff(); video.loop = false; xTagHide();
   showBusy(true);
   const lp = localPathOf(item);
   const prep = await P.prepare(lp, opts);
@@ -480,7 +515,7 @@ async function loadLocal(item, startAt = 0, opts = {}) {
 }
 function localTime() { return L.offset + (video.currentTime || 0); }
 function localSeek(t) {
-  if (!L.prep) return;
+  if (!L.prep || L.radio) return;          // 4.1.0: a live station can't seek
   t = Math.max(0, Math.min(t, (L.duration || 1e9) - 0.25));
   if (L.prep.mode === 'direct') { video.currentTime = t; return; }
   L.offset = t; const wasPaused = status !== 'playing';
@@ -496,13 +531,14 @@ video.addEventListener('loadedmetadata', () => {
   const expectVideo = L.prep && L.prep.info ? L.prep.info.hasVideo : (item && item.hasVideo);
   if (engine === 'local' && L.prep && L.prep.mode === 'direct' && item && expectVideo && video.videoWidth === 0) fallbackLocal('novideo');
 });
-video.addEventListener('playing', () => { showBusy(false); if (engine === 'local') { if (video.playbackRate !== S.rate) applyRate(); setStatus('playing'); histStarted(curItem()); if (L.x) xTagShow(); xPrefetchNext(); } });
-video.addEventListener('waiting', () => { if (engine === 'local') showBusy(true); });
+video.addEventListener('playing', () => { showBusy(false); if (engine === 'local') { if (video.playbackRate !== (L.radio ? 1 : S.rate)) applyRate(); setStatus('playing'); histStarted(curItem()); if (L.x) xTagShow(); if (L.radio) radioPlaying(); xPrefetchNext(); } });
+video.addEventListener('waiting', () => { if (engine === 'local') { showBusy(true); if (L.radio) radioWaiting(); } });
 video.addEventListener('canplay', () => showBusy(false));
-video.addEventListener('pause', () => { if (engine === 'local' && status === 'playing' && !video.ended) setStatus('paused'); });
-video.addEventListener('ended', () => { if (engine === 'local') onEnded(); });
+video.addEventListener('pause', () => { if (engine === 'local' && status === 'playing' && !video.ended && !(L.radio && L.radio.reconnecting)) setStatus('paused'); });
+video.addEventListener('ended', () => { if (engine === 'local') { if (L.radio && !radioFileEnded()) radioDrop('ended'); else onEnded(); } });
 video.addEventListener('error', () => {
   if (engine !== 'local' || !video.getAttribute('src')) return;
+  if (L.radio) { radioError(); return; }          // 4.1.0
   fallbackLocal('error');
 });
 video.addEventListener('dblclick', () => toggleFullscreen());
@@ -632,11 +668,13 @@ async function playIndex(i, startAt = 0, opts = {}) {
     return;
   }
   const xs = xNeedsDownload(item);           // 2.8: an X post that isn't downloaded streams in the same player
-  engine = item.type === 'file' || localPathOf(item) || xs ? 'local' : item.type;
+  const rs = item.type === 'radio';          // 4.1.0: a station plays in the same player too (relayed by media.js /r/)
+  engine = item.type === 'file' || localPathOf(item) || xs || rs ? 'local' : item.type;
   stopEngines(engine);
   setMarquee(item);
   renderList(); if (S.tab === S.playTab) scrollToCurrent(); saveSoon();
   if (xs) await loadXStream(item, startAt);
+  else if (rs) await loadRadio(item);
   else if (engine === 'local') await loadLocal(item, startAt);
   else if (engine === 'youtube') await loadYouTube(item, startAt);
   updateControlsEnabled();
@@ -658,10 +696,12 @@ function play() {
     if (engine === 'local' && L.prep && video.getAttribute('src')) { localSeek(0); video.play().catch(() => {}); return; }
     return replayCurrent({ noResume: true });
   }
+  if (engine === 'local' && L.radio && !video.getAttribute('src')) { L.radio.tries = 0; loadRadio(L.radio.item, { again: true }); return; }   // 4.1.0: back to live
   if (engine === 'local') video.play().catch(() => {});
   else if (engine === 'youtube' && yt) yt.playVideo();
 }
 function pause() {
+  if (engine === 'local' && L.radio) { radioPause(); return; }       // 4.1.0
   if (engine === 'local') { if (video.paused) { if (status !== 'stopped') video.play().catch(() => {}); } else video.pause(); }
   else if (engine === 'youtube' && yt) { if (status === 'playing') yt.pauseVideo(); else if (status === 'paused') yt.playVideo(); }
 }
@@ -670,7 +710,8 @@ function stop() {
   recordResume(); saveSoon(); hideResumeBar();
   histPending = curItem();       // Play after Stop is a new play (for YouTube History); pause/resume isn't
   cdStop();      // Stop means stop: no Skip countdown takes over
-  if (engine === 'local') {
+  if (engine === 'local' && L.radio) { radioHang(); L.radio.listened = 0; L.offset = 0; }     // 4.1.0: Stop hangs up
+  else if (engine === 'local') {
     if (L.prep && L.prep.mode === 'direct') { video.pause(); video.currentTime = 0; }
     else { L.token++; video.pause(); video.removeAttribute('src'); video.load(); L.offset = 0; }
   } else if (engine === 'youtube' && yt) { try { yt.pauseVideo(); yt.seekTo(0, true); } catch (_) {} }
@@ -765,7 +806,7 @@ const X_FINAL = new Set(['novideo', 'signin', 'gone']);   // X's answer won't ch
 const X_GET_DELAY = 350;                                   // a link SlopAMP already has plays without the box
 async function loadXStream(item, startAt = 0, o = {}) {
   const token = ++L.token;
-  L.x = null; L.prep = null; L.duration = item.duration || 0; video.loop = false; xTagHide();
+  L.x = null; radioOff(); L.prep = null; L.duration = item.duration || 0; video.loop = false; xTagHide();
   video.pause(); video.removeAttribute('src'); video.load();
   showBusy(true); showLayer('video');
   if (status !== 'stopped') setStatus('stopped');     // nothing plays until X hands over the link
@@ -826,6 +867,111 @@ function xStreamFailed(item, code, why) {
   ], { item, reshow: (w) => xStreamFailed(item, code, w) });
   updateControlsEnabled(); updateDlButton();
 }
+// ---- 4.1.0: internet radio. A station plays in the same player as files (engine 'local', so the EQ, the BARS,
+// Butterchurn and the Sound output all work), relayed by media.js /r/<key> (the page can't take other sites' media,
+// and their sound would come out of the EQ silent). Live: no seeking, the clock counts the time listened, Pause hangs
+// up and Play goes back to live. A drop (the stream ends, errors or stalls) is never the end of a song: reconnect after
+// 1, 2, 4, 8, 15 s (a station that never started: 2 tries), then the error box (Retry / Skip). The song titles
+// (StreamTitle) come from the relay: the marquee, the tray, the system's now playing, the row's tooltip.
+const RADIO_TRIES = [1, 2, 4, 8, 15];
+const RADIO_STALL_MS = 15000;          // waiting this long for sound counts as a drop
+const RADIO_CHECKS = new Map();        // item id -> the check of a link just added (radioCheck)
+function radioTimers(R) { if (R) { clearTimeout(R.retryT); clearTimeout(R.waitT); clearTimeout(R.stableT); } }
+function radioOff() { radioTimers(L.radio); L.radio = null; }
+function radioHang() {          // hang up, keep the station (Pause / Stop)
+  const R = L.radio; if (!R) return;
+  radioTimers(R); R.reconnecting = false; R.listened = localTime();
+  L.token++; video.pause(); video.removeAttribute('src'); video.load(); showBusy(false);
+}
+async function loadRadio(item, o = {}) {
+  const token = ++L.token;
+  const R0 = o.again && L.radio && L.radio.item === item ? L.radio : null;
+  if (!R0) radioOff(); else radioTimers(R0);
+  L.x = null; L.prep = null; L.duration = 0; video.loop = false; xTagHide();
+  video.pause(); video.removeAttribute('src'); video.load();
+  showBusy(true); showLayer('artWrap');
+  const cover = $('#cover'); cover.removeAttribute('src'); cover.classList.remove('has');
+  if (!R0) updateInfo(null, 'LIVE');
+  if (RADIO_CHECKS.has(item.id)) {      // just added: what it is first (a .pls becomes its stations)
+    const c = await RADIO_CHECKS.get(item.id);
+    if (token !== L.token) return;
+    if (c && c.first) { const t = tabOf(c.first); showBusy(false); if (t) playIndex(t.items.indexOf(c.first), 0, { tab: S.tabs.indexOf(t) }); return; }
+    if (c && c.removed) { showBusy(false); engine = null; setStatus('stopped'); setMarquee(null); updateControlsEnabled(); return; }
+  }
+  const r = await P.radioOpen(item.url).catch(() => null);
+  if (token !== L.token) return;
+  if (!r) { radioFailed(item, 'bad'); return; }
+  L.radio = { item, key: r.key, urls: r, song: R0 ? R0.song : '', tries: R0 ? R0.tries : 0, played: R0 ? R0.played : false, tc: !!(R0 && R0.tc), listened: R0 ? R0.listened || 0 : 0, reconnecting: !!(R0 && R0.reconnecting) };
+  L.offset = L.radio.listened; L.pendingSeek = 0;
+  L.prep = { ok: true, mode: 'direct', directUrl: r.url, info: { hasVideo: false, duration: 0 }, coverUrl: null };
+  ensureAudioGraph();
+  updateVisLayer();
+  video.src = L.radio.tc ? r.transcoded : r.url;
+  video.volume = S.volume / 100; video.muted = S.muted;
+  applyRate();
+  setMarquee(item); updateControlsEnabled();
+  try { await video.play(); } catch (_) { /* the error event handles it */ }
+}
+function radioPlaying() {
+  const R = L.radio; if (!R) return;
+  R.played = true; R.reconnecting = false; clearTimeout(R.waitT); clearTimeout(R.stableT);
+  R.stableT = setTimeout(() => { if (L.radio === R) R.tries = 0; }, 20000);     // playing a while: the next drop starts over
+}
+function radioWaiting() {
+  const R = L.radio; if (!R) return;
+  clearTimeout(R.waitT);
+  R.waitT = setTimeout(() => { if (L.radio === R && video.getAttribute('src') && video.readyState < 3) radioDrop('stalled'); }, RADIO_STALL_MS);
+}
+// a link that turned out to be a plain file (a podcast episode, an MP3 on a site): its end is a real end
+function radioFileEnded() { const d = video.duration; return Number.isFinite(d) && d > 0 && video.currentTime >= d - 1.5; }
+function radioError() {
+  const R = L.radio; if (!R) return;
+  const code = video.error ? video.error.code : 0;
+  if (code === 4 && !R.played && !R.tc) {      // Chromium can't decode it: once more through FFmpeg (media.js /rt/)
+    R.tc = true; R.reconnecting = true; loadRadio(R.item, { again: true }); return;
+  }
+  radioDrop('error');
+}
+function radioDrop(why) {
+  const R = L.radio; if (!R || engine !== 'local') return;
+  radioTimers(R);
+  const max = R.played ? RADIO_TRIES.length : 2;
+  if (R.tries >= max) { radioFailed(R.item, why); return; }
+  const d = RADIO_TRIES[R.tries++];
+  R.listened = localTime(); R.reconnecting = true;
+  L.token++; video.pause(); video.removeAttribute('src'); video.load();
+  showBusy(true);
+  toast(`Reconnecting to ${R.item.title}… (try ${R.tries} of ${max})`, d * 1000 + 1500);
+  R.retryT = setTimeout(() => { if (L.radio === R && engine === 'local') loadRadio(R.item, { again: true }); }, d * 1000);
+}
+function radioFailed(item, why) {
+  const R = L.radio, played = !!(R && R.played);
+  radioOff(); L.token++; L.prep = null;
+  video.pause(); video.removeAttribute('src'); video.load();
+  engine = null; showBusy(false); setStatus('stopped');
+  showOverlay('Couldn’t play this station', `${item.title}  ·  ${played ? 'The stream stopped and didn’t come back.' : 'The station didn’t answer, or sent something SlopAMP can’t play.'}`, [
+    { label: 'Retry', action: () => { const t = tabOf(item); if (t) playIndex(t.items.indexOf(item), 0, { tab: S.tabs.indexOf(t) }); } },
+    { label: 'Skip', countdown: true, action: () => skipItem() }
+  ], { item });
+  updateControlsEnabled(); updateDlButton();
+}
+function radioPause() {
+  const R = L.radio;
+  if (video.getAttribute('src') || R.reconnecting) { radioHang(); setStatus('paused'); }      // Pause: hang up
+  else if (status === 'paused') { R.tries = 0; loadRadio(R.item, { again: true }); }       // Pause again: back to live
+}
+// the relay's news: the station's name / bitrate (its headers), then each new song
+P.onRadioMeta((key, info) => {
+  const R = L.radio; if (!R || R.key !== key || !info) return;
+  if (info.tc) { R.tc = true; return; }          // the relay sent it through FFmpeg (a codec Chromium doesn't play)
+  if ('song' in info) {
+    R.song = String(info.song || '');
+    setMarquee(R.item); sysTitle(); updateMediaSession(); renderList();
+    return;
+  }
+  if (info.name && R.item.title === radioHost(R.item.url)) { R.item.title = info.name.slice(0, 200); setMarquee(R.item); renderList(); saveSoon(); }
+  updateInfo({ bitrate: (info.br || 0) * 1000, hasVideo: false, audio: { sampleRate: info.sr || 0, channels: info.ch || 2 } }, 'LIVE');
+});
 // the corner tag ("𝕏 streaming · 720p"), shown once the video starts and faded after 3 s
 let xTagT = 0;
 function xTagShow() {
@@ -951,7 +1097,8 @@ function drawStateIcon() {
 function setMarquee(item) {
   const el = $('#marqueeText');
   const ti = tabOf(item); const idx = ti ? ti.items.indexOf(item) + 1 : 0;
-  const base = item ? `${idx}. ${item.title}${item.duration ? ` (${fmtShort(item.duration)})` : ''}` : 'SLOPAMP · DROP FILES OR PASTE A LINK';
+  const song = item && L.radio && L.radio.item === item && L.radio.song;      // 4.1.0: a station's song (StreamTitle)
+  const base = item ? `${idx}. ${item.title}${song ? ` — ${song}` : ''}${item.duration ? ` (${fmtShort(item.duration)})` : ''}` : 'SLOPAMP · DROP FILES OR PASTE A LINK';
   el.classList.remove('scroll'); el.style.animationDuration = '';
   el.textContent = base;
   renderMini(item ? item.title : 'SlopAMP');
@@ -1019,7 +1166,7 @@ function syncWindows(opts = {}) {
   $('#visCloseBtn').title = audvis ? 'Close visualizer' : 'Close video';
 }
 function updateControlsEnabled() {
-  const canSeek = engine === 'local' || engine === 'youtube';
+  const canSeek = (engine === 'local' && !L.radio) || engine === 'youtube';     // 4.1.0: not a live station
   $('#pos').disabled = !canSeek; $('#seek').disabled = !canSeek;
 }
 
@@ -1347,6 +1494,12 @@ function renderList() {
       const tag = document.createElement('span'); tag.className = 'tag x'; tag.textContent = 'X';
       tag.title = localPathOf(it) ? 'X post (downloaded)' : 'X post: download it to play it here (right-click → Download…)';
       li.append(tag);
+    } else if (it.type === 'radio') {      // 4.1.0
+      const tag = document.createElement('span'); tag.className = 'tag live radio'; tag.textContent = 'LIVE';
+      const song = L.radio && L.radio.item === it && L.radio.song;
+      tag.title = `Internet radio${song ? ` · now: ${song}` : ''}`;
+      if (song) t.title = `${it.url}\nNow: ${song}`;
+      li.append(tag);
     } else if (it.type !== 'file') {
       const ytm = it.music || /^https?:\/\/music\./i.test(it.url || '');
       const tag = document.createElement('span'); tag.className = (ytm ? 'tag ytm' : 'tag') + (it.live ? ' live' : ''); tag.textContent = (ytm ? 'YTM' : 'YT') + (it.live ? ' LIVE' : '');
@@ -1365,7 +1518,7 @@ function renderList() {
     }
     { const xf = xVideoFile(it), x = xf && xOf(xf); if (x) li.append(xTag(x, 'tag')); }   // X ✓ / not for X (2.5, #22)
     if (it.noEmbed && !localPathOf(it)) { const tag = document.createElement('span'); tag.className = 'tag'; tag.textContent = 'WEB ONLY'; tag.title = 'Embedding disabled by owner — opens in browser, or download it'; li.append(tag); }
-    const d = document.createElement('span'); d.className = 'd'; d.textContent = it.live ? '' : fmtShort(it.duration);
+    const d = document.createElement('span'); d.className = 'd'; d.textContent = it.live || it.type === 'radio' ? '' : fmtShort(it.duration);
     if (inHist) { d.textContent = histAgo(it.at); d.classList.add('ago'); t.title = `${it.url}\n${HK[histScreenKind()].when} ${histWhen(it.at)}${it.duration ? ` · ${fmtShort(it.duration)} long` : ''}`; }
     li.append(t, d);
     frag.appendChild(li);
@@ -1492,6 +1645,7 @@ list.addEventListener('contextmenu', (e) => {
       entries.push([`${all ? 'Remove from queue' : 'Play next'}${qi.length > 1 ? ` (${qi.length})` : ''}\tQ`, () => queueToggle(qi)]);
       if (QUEUE.length) entries.push([`Clear queue (${QUEUE.length})`, queueClear]); }
     if (it.type === 'file') entries.push(['Show in folder', () => P.showInFolder(it.path)], ['Rename…\tF2', () => renameItem(it)]);
+    else if (it.type === 'radio') entries.push(['Copy station link', () => P.clipboardWrite(it.url)], ['Rename…\tF2', () => renameItem(it)]);   // 4.1.0: no Download / CLIP
     else {
       const dl = DL.get(it.id);
       const busy = dl && ['queued', 'updating', 'downloading', 'processing'].includes(dl.status);
@@ -2216,9 +2370,9 @@ $('#tabStrip').addEventListener('drop', (e) => {
     if (isHist(tab)) { toast(histNoAdd(histKind(tab)), 3500); return; }
     if (t === S.tab) { addUrls(urls); return; }
     expandShortLinks(urls).then((list) => {
-      const items = list.map(u => linkItem(u)).filter(Boolean);
+      const items = list.map(u => linkItem(u) || (radioUrlOk(u) ? radioItem(u) : null)).filter(Boolean);     // 4.1.0: stations too
       if (!items.length) { toast(SKIP_MSG(list.length, true)); return; }
-      tab.items.push(...items); renderTabs(); saveSoon(); attachKnownCopies(items); items.forEach(fillWebMeta);
+      tab.items.push(...items); renderTabs(); saveSoon(); attachKnownCopies(items); items.forEach(it => { if (it.type === 'radio') radioCheck(it); else fillWebMeta(it); });
       toast(`Added ${items.length} to "${tab.name}"`, 1800);
     });
     return;
@@ -3309,7 +3463,7 @@ function jumpOpen() {
   const mini = WM.body.contains('mini');
   const anchor = !mini && WM.isShown('playlist') ? $('#tabs') : mini ? $('#miniBar') : $('#titlebar');
   let q, box, head, none, more, hits = [], on = 0;
-  const hay = t.items.map(it => jumpNorm(`${it.title} ${it.path ? fileBase(it.path) : ''}`));
+  const hay = t.items.map(it => jumpNorm(`${it.title} ${it.path ? fileBase(it.path) : it.type === 'radio' ? radioHost(it.url) : ''}`));
   const start = S.tab === S.playTab && t.current >= 0 ? t.current : Math.max(0, S.anchor >= 0 && S.anchor < t.items.length ? S.anchor : t.items.findIndex(i => S.sel.has(i.id)));
   const mark = (el, text, words) => {      // the typed words in amber (only where they match as typed, accents included)
     const lo = text.toLowerCase(), spans = [];
@@ -3428,6 +3582,7 @@ const SPEEDS = [1, 1.5, 2, 3];
 const YT_MAX_RATE = 2;
 function effectiveRate() { return engine === 'youtube' ? Math.min(S.rate, YT_MAX_RATE) : S.rate; }
 function applyRate() {
+  if (engine === 'local' && L.radio) { video.defaultPlaybackRate = 1; video.playbackRate = 1; return; }   // 4.1.0: live: always 1x
   if (engine === 'local') {
     video.preservesPitch = true;
     video.defaultPlaybackRate = S.rate;
@@ -3654,7 +3809,8 @@ P.onSysRestored(() => { if (WM.refitDialogs) WM.refitDialogs(); syncWindows({ re
 var sysTitleLast = '';   // var: setStatus / setMarquee may run before this line
 function sysTitle() {   // the tray icon's tooltip: what's playing
   const it = curItem();
-  const t = it ? `${status === 'playing' ? '▶' : status === 'paused' ? '❚❚' : '■'} ${it.title}` : '';
+  const song = it && L.radio && L.radio.item === it && L.radio.song;
+  const t = it ? `${status === 'playing' ? '▶' : status === 'paused' ? '❚❚' : '■'} ${it.title}${song ? ` — ${song}` : ''}` : '';
   if (t !== sysTitleLast) { sysTitleLast = t; P.sysTitle(t); }
 }
 function updateMediaSession() {
@@ -3662,8 +3818,16 @@ function updateMediaSession() {
   const item = curItem();
   try {
     navigator.mediaSession.playbackState = status === 'playing' ? 'playing' : status === 'paused' ? 'paused' : 'none';
-    if (item && navigator.mediaSession._item !== item) {
-      navigator.mediaSession._item = item;
+    const song = item && L.radio && L.radio.item === item ? L.radio.song || '' : '';
+    if (item && (navigator.mediaSession._item !== item || navigator.mediaSession._song !== song)) {
+      navigator.mediaSession._item = item; navigator.mediaSession._song = song;
+      if (item.type === 'radio') {        // 4.1.0: the song, with the station as the album
+        const art = [{ src: new URL('icon.png', location.href).href, sizes: '256x256', type: 'image/png' }];
+        const d = song.indexOf(' - ');
+        navigator.mediaSession.metadata = new MediaMetadata(d > 0 ? { artist: song.slice(0, d), title: song.slice(d + 3), album: item.title, artwork: art }
+          : { title: song || item.title, artist: song ? item.title : 'Internet radio', album: item.title, artwork: art });
+        return;
+      }
       const dash = item.title.indexOf(' - ');
       const art = [{ src: new URL('icon.png', location.href).href, sizes: '256x256', type: 'image/png' }];
       if (L.prep && L.prep.coverUrl && engine === 'local') art.unshift({ src: L.prep.coverUrl, type: 'image/png' });
@@ -7931,7 +8095,7 @@ function tickVideo(ts) {
       $('#seek').value = p; $('#seek').style.setProperty('--p', `${p / 10}%`);
       $('#vTime').textContent = fmt(status === 'stopped' ? 0 : currentTime());
     }
-    $('#vDur').textContent = fmt(currentDuration());
+    $('#vDur').textContent = L.radio ? 'LIVE' : fmt(currentDuration());
   }
   renderSubs();
   drawBigVis();
@@ -7964,7 +8128,7 @@ setInterval(() => { blink = !blink; }, 500);
 (async function boot() {
   osTextDocs();      // Linux words in the page (3.2.0); nothing on Windows
   const st = await P.loadState();
-  const okItem = (i) => i && (i.type === 'file' || i.type === 'youtube' || (i.type === 'x' && !!parseXUrl(i.url))) && (i.path || i.url);
+  const okItem = (i) => i && (i.type === 'file' || i.type === 'youtube' || (i.type === 'x' && !!parseXUrl(i.url)) || (i.type === 'radio' && radioUrlOk(i.url))) && (i.path || i.url);
   let savedCur = -1;
   if (st && Array.isArray(st.tabs) && st.tabs.length) {
     S.tabs = st.tabs.map((t, k) => ({ id: t.id || 't' + nid(), name: String(t.name || `Playlist ${k + 1}`).slice(0, 40), src: typeof t.src === 'string' ? t.src : undefined, current: -1, items: (t.items || []).filter(okItem).map(i => ({ ...i, id: i.id || nid() })), saved: Number.isInteger(t.current) ? t.current : -1 }));
