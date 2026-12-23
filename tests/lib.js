@@ -19,6 +19,7 @@ async function launch(H, opts = {}) {
   fs.mkdirSync(path.join(H, PROFILE, 'tools'), { recursive: true });
   if (process.env.SLOPAMP_YTDLP) { const t = path.join(H, PROFILE, 'tools/yt-dlp'); fs.copyFileSync(process.env.SLOPAMP_YTDLP, t); fs.chmodSync(t, 0o755); }
   const stateFile = path.join(H, PROFILE, 'slopamp-state.json');
+  // 4.1.1: opts.askSave: with "Ask to save playlists before exiting" on, as for users (off here: tests just close)
   // 4.0.1: a new install starts in Classic (stacked, No EQ); the tests start as before, in Classic (stacked) with the
   // EQ window open, unless opts.fresh (no layout saved at all, as a new install)
   if (!opts.keep || !fs.existsSync(stateFile)) fs.writeFileSync(stateFile, JSON.stringify({ update: { mode: 'off' }, ytdlpUpdatedAt: Date.now(), ...(opts.fresh ? {} : { layout: { preset: 'classic' } }) }));
@@ -28,7 +29,11 @@ async function launch(H, opts = {}) {
   delete env.WAYLAND_DISPLAY;
   const app = await _electron.launch({ executablePath: electronPath(), args: [APP, ...(MAC ? [] : ['--no-sandbox', '--ozone-platform=x11']), ...(opts.args || [])], env });
   const win = await app.firstWindow();
+  // 4.1.1: a quit asks first (a download running, unsaved playlists): app.close() here means close, no question
+  const close = app.close.bind(app);
+  app.close = async () => { await app.evaluate(() => { if (global.__slopamp && __slopamp.noAsk) __slopamp.noAsk(); }).catch(() => {}); return close(); };
   await win.waitForFunction(() => window.__phosphor, null, { timeout: 20000 }); await sleep(1200);
+  if (!opts.askSave) await win.evaluate(() => { if (S.askSaveExit) { S.askSaveExit = false; saveNow(); } });
   const errs = []; win.on('pageerror', (e) => errs.push(e.message)); win.on('console', (m) => { if (m.type() === 'error') errs.push(m.text()); });
   return { app, win, errs };
 }

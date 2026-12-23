@@ -1,15 +1,164 @@
 // 2.9.2: the Settings window (every way in, sections, search, the moved settings, the new ones), SAVE ALL /
-// QUICK SAVE of empty tabs, the ⚙ on the playlist's bottom bar, LIBRARY, the About disclaimer.
+// QUICK SAVE of empty tabs, the ⚙ on the playlist's bottom bar, LIBRARY, the About disclaimer. 4.1.1: the question to save playlists before exiting, for every way out (exitTests).
 // Run (Linux, xvfb): SLOPAMP_ELECTRON=… SLOPAMP_APP=… xvfb-run -a node tests/settings-292.js
 // yt-dlp is tests/fake-ytdlp.js (it logs each call's arguments), so nothing goes online.
 'use strict';
-const { launch, sleep } = require('./lib');
+const { launch, sleep, docWin, PROFILE } = require('./lib');
 const fs = require('fs'), path = require('path'), os = require('os');
 const fails = []; const ok = (c, m) => { console.log((c ? 'ok   ' : 'FAIL ') + m); if (!c) fails.push(m); };
 const H = path.join(os.tmpdir(), 'slopamp-test-292');
 const MB = 1024 * 1024;
 
+// ================= 4.1.1: "Ask to save playlists before exiting": every way out. Each case is its own SlopAMP with its own
+// profile, a few at a time. Alone: node tests/settings-292.js exit [case…]
+async function exitTests() {
+  const song = (k) => ({ type: 'youtube', vid: `eeeeeeeeee${k}`, url: `https://www.youtube.com/watch?v=eeeeeeeeee${k}`, title: `E${k}` });
+  const homes = new Set();
+  const start = async (name, o = {}) => {
+    const HX = path.join(os.tmpdir(), `slopamp-test-411-${name}`);
+    homes.add(HX);
+    const { app, win, errs } = await launch(HX, { askSave: true, ...o });
+    const x = { app, win, errs, HX, code: null, proc: app.process(), ev: (f, a) => win.evaluate(f, a) };
+    x.proc.once('exit', () => { x.gone = Date.now(); });
+    x.PL = path.join(await app.evaluate(({ app }) => app.getPath('downloads')), 'SlopAMP', 'Playlists'); fs.mkdirSync(x.PL, { recursive: true });
+    x.add = (tab, items) => x.ev(([tab, items]) => { S.tabs[newTab(tab)].items.push(...items.map(i => ({ id: nid(), ...i }))); renderTabs(); saveNow(); }, [tab, items]);
+    x.main = (body) => app.evaluate(new Function('e', body)).catch(() => {});
+    x.x = () => x.ev(() => { setTimeout(() => WM.$('#btnClose').click(), 0); });
+    x.box = () => x.ev(() => { const d = WM.$('#confirmDlg'); return d.open ? { t: WM.$('#confirmTitle').textContent, rows: [...d.querySelectorAll('.ask-row')].map(r => [...r.children].map(c => c.textContent)), warn: (d.querySelector('.ask-warn') || {}).textContent || '', b: [...d.querySelectorAll('.dlg-btns button:not(.hidden)')].map(b => b.textContent).join('|'), focus: (d.ownerDocument.activeElement || {}).id } : null; });
+    x.asked = async (ms = 4000) => { const t = Date.now(); let b = null; while (!b && !x.gone && Date.now() - t < ms) { b = await x.box().catch(() => null); if (!b) await sleep(100); } return b; };
+    x.click = (v) => x.ev((v) => { setTimeout(() => WM.$(`#confirmDlg button[value=${v}]`).click(), 0); }, v);
+    x.left = async (ms = 6000) => { const t = Date.now(); while (!x.gone && Date.now() - t < ms) await sleep(50); return !!x.gone; };
+    x.end = async () => { if (!x.gone) await app.close().catch(() => {}); };
+    return x;
+  };
+  const cases = {
+    async answers() {
+      let x = await start('answers');
+      fs.writeFileSync(path.join(x.PL, 'Emptied.m3u8'), '#EXTM3U\n#EXTINF:-1,Old\nhttps://www.youtube.com/watch?v=eeeeeeeeee9\n');
+      await x.add('Road trip', [song(1), song(2)]); await x.add('Emptied', []);
+      await x.x(); let b = await x.asked();
+      ok(b && b.t === 'Save your playlists before exiting?' && b.b === 'Cancel|Exit without saving|Save All & Exit' && b.focus === 'confirmOk' && !b.warn, `✕ asks, Save All & Exit has the focus ${JSON.stringify(b)}`);
+      ok(b && JSON.stringify(b.rows) === JSON.stringify([['Road trip', 'new · 2 items'], ['Emptied', 'now empty: its file will be emptied']]), `it lists what SAVE ALL would change (not the empty Main) ${JSON.stringify(b && b.rows)}`);
+      await x.x(); await sleep(300);
+      ok(!!(await x.box()), '✕ again while it asks: still the one question');
+      await x.click('cancel'); await sleep(4000);
+      ok(!x.gone && !(await x.box()) && !fs.existsSync(path.join(x.PL, 'Road trip.m3u8')), 'Cancel: SlopAMP stays open, nothing saved');
+      await x.x(); await x.asked(); await x.click('alt');
+      ok(await x.left() && !fs.existsSync(path.join(x.PL, 'Road trip.m3u8')) && /Old/.test(fs.readFileSync(path.join(x.PL, 'Emptied.m3u8'), 'utf8')), 'Exit without saving: closes, no file touched');
+      x = await start('answers', { keep: true });
+      ok(await x.ev(() => S.tabs.some(t => t.name === 'Road trip' && t.items.length === 2)), 'the unsaved tab is back on the next start');
+      await x.x(); await x.asked();
+      const d = await docWin(x.app, 'host-dialog'); await d.keyboard.press('Enter');
+      ok(await x.left() && /eeeeeeeeee2/.test(fs.readFileSync(path.join(x.PL, 'Road trip.m3u8'), 'utf8')) && !/Old/.test(fs.readFileSync(path.join(x.PL, 'Emptied.m3u8'), 'utf8')), 'Enter = Save All & Exit: saved, then closed');
+      x = await start('answers', { keep: true });
+      await x.x();
+      ok(await x.left(2500), 'all saved: ✕ just closes');
+    },
+    async whatCounts() {
+      const x = await start('counts'); const un = () => x.ev(() => exitUnsaved());
+      ok((await un()).length === 0, 'a new install has nothing to save');
+      await x.add('Mix', [song(1), song(2)]); await x.ev(() => quickSaveAll());
+      ok((await un()).length === 0, 'after SAVE ALL: nothing');
+      await x.ev(() => { const t = S.tabs.find(t => t.name === 'Mix'); t.items[0].title = 'Its real title'; t.items[0].duration = 200; });
+      ok((await un()).length === 0, 'a title or length that fills in by itself doesn’t count');
+      await x.ev(() => { const it = S.tabs.find(t => t.name === 'Mix').items[0]; it.title = 'My name'; S.names[nameKey(it)] = { t: 'My name', o: 'E1' }; });
+      ok(JSON.stringify(await un()) === '[{"name":"Mix","items":2,"state":"changed"}]', `a name you gave counts ${JSON.stringify(await un())}`);
+      await x.ev(() => quickSaveAll()); await x.ev(() => S.tabs.find(t => t.name === 'Mix').items.reverse());
+      ok((await un()).length === 1, 'a new order counts');
+      await x.ev(() => quickSaveAll()); ok((await un()).length === 0, '…until it’s saved');
+      const other = path.join(x.HX, 'Elsewhere.m3u8'); fs.writeFileSync(other, '#EXTM3U\nhttps://www.youtube.com/watch?v=eeeeeeeeee3\n');
+      await x.add('Elsewhere', [song(3)]); await x.ev((p) => { S.tabs.find(t => t.name === 'Elsewhere').src = p; }, other);
+      ok((await un()).length === 0, 'a tab saved in another folder and not changed since counts as saved');
+      await x.ev(() => S.tabs.find(t => t.name === 'Elsewhere').items.pop());
+      ok((await un()).length === 0, 'an empty tab with no file in Playlists has nothing to save');
+      await x.end();
+    },
+    async settingOff() {
+      const x = await start('off'); await x.add('Unsaved', [song(1)]);
+      ok(await x.ev(() => stateSnapshot().askSaveExit === true), 'the question is on by default');
+      await x.ev(() => { setOpen('general'); }); await sleep(400);
+      ok(await x.ev(() => WM.$('#setAskSave').checked), 'Settings → General shows it on');
+      await x.ev(() => { const e = WM.$('#setAskSave'); e.checked = false; e.dispatchEvent(new Event('change')); }); await sleep(300);
+      await x.x(); ok(await x.left(2500), 'turned off: ✕ closes with unsaved playlists');
+    },
+    async systemQuit() {
+      const x = await start('appquit'); await x.add('Unsaved', [song(1)]);
+      await x.main('setTimeout(() => e.app.quit(), 0)');
+      ok(!!(await x.asked()), 'app.quit() (the macOS Dock’s Quit) asks too');
+      await sleep(9000);
+      ok(!x.gone && await x.ev(() => fetch(location.href).then(r => r.ok, () => false)), '…nothing is stopped while it waits (9 s: 4.1.0 ended itself after 8)');
+      await x.click('alt'); ok(await x.left(2500), 'answered: closes at once');
+    },
+    async signal() {
+      const x = await start('signal'); await x.add('Unsaved', [song(1)]);
+      process.kill(x.proc.pid, 'SIGTERM');
+      ok(await x.left(3000), 'a kill signal (log out) closes without asking');
+    },
+    async shutdown() {
+      const x = await start('shutdown'); await x.add('Unsaved', [song(1)]);
+      await x.app.evaluate(({ powerMonitor, app }) => { powerMonitor.emit('shutdown'); setTimeout(() => app.quit(), 0); }).catch(() => {});
+      ok(await x.left(3000), 'a system shutdown closes without asking');
+    },
+    async tray() {
+      const x = await start('tray'); await x.add('Unsaved', [song(1)]);
+      await x.main('__slopamp.sys.toTray()'); await sleep(600);
+      await x.main("__slopamp.wm.wins.get('main').webContents.send('sys:quit')");
+      ok(!!(await x.asked()), 'the tray’s Quit asks'); await sleep(400);
+      const v = await x.app.evaluate(() => ({ main: __slopamp.wm.wins.get('main').isVisible(), dlg: __slopamp.wm.wins.get('dialog').isVisible(), tray: __slopamp.sys.inTray }));
+      ok(v.main && v.dlg && !v.tray, `SlopAMP comes out of the tray with the question ${JSON.stringify(v)}`);
+      await x.end();
+    },
+    async update() {
+      const x = await start('update'); await x.add('Unsaved', [song(1)]);
+      await x.ev(() => { CB.run = { n: 1, total: 3 }; P.convertBusy(true); });
+      const restart = "const u = __slopamp.updater; u.startInstaller = async () => true; u.installOnQuit = '/nowhere'; setTimeout(() => u.quit(), 0);";
+      await x.main(restart); let b = await x.asked();
+      ok(b && /batch convert is running/.test(b.t) && !b.rows.length, `an update's restart asks about a running convert, not about playlists ${JSON.stringify(b)}`);
+      await x.click('cancel'); await sleep(300);
+      ok(await x.app.evaluate(() => __slopamp.updater.installOnQuit === null && __slopamp.updater.status.status === 'ready'), 'Cancel: the update doesn’t install on the next exit; it is offered again');
+      await x.x(); b = await x.asked();
+      ok(b && b.rows.length === 1 && /batch convert is running \(1 \/ 3\)/.test(b.warn), `✕ with a convert running and unsaved playlists: one question for both ${JSON.stringify(b)}`);
+      await x.click('cancel'); await x.ev(() => { CB.run = null; P.convertBusy(false); }); await sleep(200);
+      await x.main(restart); ok(await x.left(3000), 'an update’s restart with nothing running doesn’t ask');
+    },
+    async cantSave() {
+      const x = await start('fail'); await x.add('Blocked', [song(1)]); await x.add('Fine', [song(2)]);
+      fs.mkdirSync(path.join(x.PL, 'Blocked.m3u8'));
+      await x.x(); await x.asked(); await x.click('ok'); await sleep(1000);
+      const b = await x.asked();
+      ok(!x.gone && b && b.t === 'One playlist couldn’t be saved' && b.rows[0][0] === 'Blocked' && /folder with that name/.test(b.rows[0][1]) && b.b === 'Cancel|Exit anyway|Try again', `a file that can't be written: stays open and says why ${JSON.stringify(b)}`);
+      fs.rmdirSync(path.join(x.PL, 'Blocked.m3u8')); await x.click('ok');
+      ok(await x.left() && fs.existsSync(path.join(x.PL, 'Blocked.m3u8')), 'Try again once it’s fixed: saved, then closed');
+    },
+    async setup() {
+      const x = await start('setup'); await x.add('Unsaved', [song(1)]);
+      // what the Windows Setup does: a close request to one of the windows every half second
+      await x.main("const { BrowserWindow } = e; BrowserWindow.getFocusedWindow = () => null; const t = setInterval(() => { const w = __slopamp.wm.wins; const m = w.get('dialog').isVisible() ? w.get('dialog') : w.get('main'); if (!m || m.isDestroyed()) clearInterval(t); else m.close(); }, 500);");
+      ok(await x.left(5000), 'asked to close again and again from outside (Setup): closes by itself, well before Setup’s 10 s');
+    },
+    async menuOpen() {
+      // a ⋯ / right-click menu left open while SlopAMP closes: its window goes the same way as the question's
+      const x = await start('menu');
+      // (opened and closed in one go: the other cases' windows take the focus, and a menu closes when it loses it)
+      await x.ev(() => { showCtxMenu([['One', () => {}]], 40, 40, document); setTimeout(() => { P.closeForce(); hideCtx(); }, 30); });
+      ok(await x.left(3000), 'closing with a menu open: SlopAMP closes');
+    },
+    async hung() {
+      const x = await start('hung'); await x.add('Unsaved', [song(1)]);
+      x.ev(() => { for (;;); }).catch(() => {}); await sleep(300);
+      await x.main("setTimeout(() => __slopamp.wm.wins.get('main').close(), 0)");
+      ok(await x.left(12000), 'a page that hangs can’t keep SlopAMP open');
+    }
+  };
+  const only = process.argv.slice(3), todo = Object.entries(cases).filter(([n]) => !only.length || only.includes(n));
+  await Promise.all([0, 1, 2, 3, 4].map(async () => { while (todo.length) { const [n, f] = todo.shift(); try { await f(); } catch (e) { ok(false, `${n}: ${e.message.split('\n')[0]}`); } } }));
+  // the windows are gone before the page has finished: closing one of them again must not be an error in the log
+  const logged = [...homes].map(h => [path.basename(h), (fs.readFileSync(path.join(h, PROFILE, 'slopamp.log'), 'utf8').match(/window manager error[^\n]*\n[^\n]*/g) || [])]).filter(([, l]) => l.length);
+  ok(homes.size && !logged.length, `nothing about destroyed windows in the logs of ${homes.size} exits ${JSON.stringify(logged)}`);
+}
+
 (async () => {
+  if (process.argv[2] === 'exit') { await exitTests(); console.log(fails.length ? `${fails.length} FAILED` : 'ALL OK'); process.exit(fails.length ? 1 : 0); }
   process.env.SLOPAMP_YTDLP = path.join(__dirname, 'fake-ytdlp.js');
   let { app, win, errs } = await launch(H);
   let ev = (f, a) => win.evaluate(f, a);
@@ -237,6 +386,7 @@ const MB = 1024 * 1024;
   const bad = allErrs.filter(e => !/WebGL|GPU|net::ERR|Failed to load resource/i.test(e));
   ok(!bad.length, 'no page errors ' + JSON.stringify(bad.slice(0, 3)));
   await app.close();
+  await exitTests();
   console.log(fails.length ? `${fails.length} FAILED` : 'ALL OK');
   process.exit(fails.length ? 1 : 0);
 })().catch((e) => { console.error(e); process.exit(2); });

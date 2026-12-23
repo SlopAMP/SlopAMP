@@ -235,6 +235,7 @@ class WindowManager {
     win.on('close', (e) => {
       if (this.quitting) return;
       e.preventDefault();
+      if (this.onOutsideClose) this.onOutsideClose();      // 4.1.1: Setup asking SlopAMP to close (main.js)
       this.toRenderer('wm:closed', id);      // panels: like their ✕ · popup: close the menu · dialog: cancel it
       if (id === 'popup') this.hidePopup();
     });
@@ -782,7 +783,7 @@ class WindowManager {
     const c = screen.getCursorScreenPoint();
     pop.setBounds({ ...d.b, x: d.b.x + c.x - d.cur.x, y: d.b.y + c.y - d.cur.y });
   }
-  hidePopup() { const pop = this.wins.get('popup'); if (pop && pop.isVisible()) pop.hide(); }
+  hidePopup() { const pop = this.wins.get('popup'); if (pop && !pop.isDestroyed() && pop.isVisible()) pop.hide(); }
   // Dialogs open centred over the player's screen area.
   showDialog({ w, h, resize }) {
     const dlg = this.wins.get('dialog'); if (!dlg) return;
@@ -841,7 +842,7 @@ class WindowManager {
     this.dlgUpT = setTimeout(() => { if (dlg.isDestroyed() || !dlg.isVisible() || this.layout.onTop || this.mini) return; dlg.setAlwaysOnTop(true); dlg.setAlwaysOnTop(false); }, 0);
   }
   hideDialog() {
-    const dlg = this.wins.get('dialog'); if (!dlg || !dlg.isVisible()) return;
+    const dlg = this.wins.get('dialog'); if (!dlg || dlg.isDestroyed() || !dlg.isVisible()) return;     // destroyed: the exit question closes after closeAll() (4.1.1)
     dlg.hide();
     const m = this.wins.get('main'); if (m && !m.isDestroyed() && m.isVisible()) m.focus();
   }

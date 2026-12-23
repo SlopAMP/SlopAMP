@@ -383,8 +383,11 @@ POSTING VIDEOS TO X
   * QUICK SAVE (or Ctrl+Shift+S) saves the tab you're looking at straight
     to Downloads\SlopAMP\Playlists\<tab name>.m3u8 with no questions,
     replacing the older copy.
-  * SAVE ALL (or Ctrl+Alt+S) does the same for every tab at once (empty tabs
-    are skipped).
+  * When you close SlopAMP and SAVE ALL would change a playlist file, it
+    asks first: Save All & Exit, Exit without saving or Cancel. Your tabs
+    come back next time either way. Settings -> General turns it off.
+  * SAVE ALL (or Ctrl+Alt+S) does the same for every tab at once (an emptied
+    tab empties its file).
   * SAVE / LOAD use Downloads\SlopAMP\Playlists by default, so downloads and
     playlists all live in one place (Downloads\SlopAMP).
   * SlopAMP keeps its downloader (yt-dlp) up to date automatically.

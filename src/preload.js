@@ -9,6 +9,7 @@ contextBridge.exposeInMainWorld('phosphor', {
   openDialog: (kind) => ipcRenderer.invoke('files:open-dialog', kind),
   savePlaylist: (items, name) => ipcRenderer.invoke('playlist:save', items, name),
   quickSaveAll: (tabs) => ipcRenderer.invoke('playlist:quicksave-all', tabs),
+  unsaved: (tabs) => ipcRenderer.invoke('playlist:unsaved', tabs),       // 4.1.1
   quickSave: (items, name) => ipcRenderer.invoke('playlist:quicksave', items, name),
   histMirror: (items, kind) => ipcRenderer.invoke('hist:mirror', items, kind),   // a History tab's synced copy ('yt' / 'x')
   plList: () => ipcRenderer.invoke('pl:list'),
@@ -66,7 +67,10 @@ contextBridge.exposeInMainWorld('phosphor', {
   minimize: () => ipcRenderer.send('win:minimize'),
   close: () => ipcRenderer.send('win:close'),
   closeForce: () => ipcRenderer.send('win:close-force'),                  // 2.9.2: Close anyway (a download is running)
-  onCloseAsk: (cb) => ipcRenderer.on('app:close-ask', () => cb()),
+  closeAck: () => ipcRenderer.send('win:close-ack'),                      // 4.1.1: got the question / showing it / staying
+  closeShow: () => ipcRenderer.send('win:close-show'),
+  closeCancel: () => ipcRenderer.send('win:close-cancel'),
+  onCloseAsk: (cb) => ipcRenderer.on('app:close-ask', (_e, o) => cb(o || {})),
   onSysSettings: (cb) => ipcRenderer.on('sys:settings', () => cb()),
   setFullscreen: (on) => ipcRenderer.invoke('win:fullscreen', on),
   clipboardText: () => ipcRenderer.invoke('clipboard:read'),          // 3.2.0

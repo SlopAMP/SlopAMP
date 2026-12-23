@@ -245,6 +245,14 @@ dialog::backdrop { background: var(--shadow); }
 .dlg-title { font-weight: bold; color: var(--menu-accent); margin-bottom: 8px; font-size: var(--fs-l); }
 .dlg-note { font-size: var(--fs-m); color: var(--ink-muted); margin: 6px 0 10px; }
 .dlg-btns { display: flex; justify-content: flex-end; gap: 8px; }
+/* 4.1.1: a question with a list (Save your playlists before exiting?): choiceBox's o */
+.ask-warn { border-left: 3px solid var(--amber); padding: 4px 9px; margin-bottom: 9px; color: var(--ink-menu); }
+.ask-list { margin: 8px 0; border: 1px solid var(--vctl-line); max-height: 150px; overflow-y: auto; }
+.ask-row { display: flex; gap: 10px; padding: 4px 9px; color: var(--ink-menu); } .ask-row + .ask-row { border-top: 1px solid var(--base-18); }
+.ask-n { flex: 1 1 40%; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ask-s { flex: 0 1 auto; max-width: 65%; color: var(--ink-muted); text-align: right; } .ask-s.strong { color: var(--ink-menu); font-weight: bold; }
+#confirmOk.go { background: linear-gradient(var(--accent-27b), var(--accent-18)); border-color: var(--accent-51); color: var(--base-96); font-weight: 600; }
+#confirmOk.go:focus { outline: 1px solid var(--menu-accent); outline-offset: 2px; }
 #urlPaste { margin-right: auto; }       /* 3.2.0: on the left, apart from Cancel / Add */
 #urlText { width: 100%; background: var(--black); color: var(--green); border: 1px solid var(--line-dim); font: var(--fs-base) var(--font-lcd); padding: 6px; resize: vertical; user-select: text; }
 .about-body p { margin: 0 0 8px; color: var(--base-81b); }
@@ -750,24 +758,38 @@ select option:checked { background: var(--pl-sel); color: var(--menu-hover-ink);
 .skl-row .skl-sw { display: flex; flex: none; border: 1px solid var(--base-20b); } .skl-row .skl-sw i { width: 12px; height: 18px; }
 .skl-row .skl-n { flex: 1; min-width: 0; font-size: var(--fs-base); color: var(--ink); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .skl-row .skl-n small { color: var(--ink-dim); margin-left: 6px; font-size: var(--fs-s); }
-.skl-row .skl-f { width: 170px; flex: none; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.skl-row .skl-sz { width: 56px; text-align: right; flex: none; } .skl-row .skl-dt { width: 60px; text-align: right; flex: none; }
-.skl-row.on .skl-n, .skl-row.on .skl-n small, .skl-row.on .skl-f, .skl-row.on .skl-sz, .skl-row.on .skl-dt { color: var(--list-sel-ink); }
+.skl-row .skl-sz, .skl-row .skl-dt { text-align: right; white-space: nowrap; }
+.skl-row.on .skl-n, .skl-row.on .skl-n small, .skl-row.on .skl-sz, .skl-row.on .skl-dt { color: var(--list-sel-ink); }
 .skl-empty { padding: 14px 10px; color: var(--ink-dim); }
-/* 2.4: every row has its own buttons (Apply / ✓ ON, Edit / Edit a copy, Delete / 🔒 built-in, ⋯) */
-.skl-sec { display: flex; justify-content: space-between; gap: 10px; }
+/* 2.4: every row has its own buttons (Apply / ✓ ON, Edit / Edit a copy, Delete / 🔒, ⋯); 4.1.1: in columns */
+.skl-sec { display: flex; justify-content: space-between; gap: 10px; position: sticky; top: 0; z-index: 3; background: var(--dialog-bg); border-bottom: 1px solid var(--base-18); padding: 7px 10px 5px; }
 .skl-sec .skl-now { text-transform: none; letter-spacing: .5px; }
-.skl-btns { display: flex; gap: 4px; flex: none; align-items: center; justify-content: flex-end; width: 268px; }
-.skl-btns button { background: var(--btn-green); border: 1px solid var(--line-green); color: var(--ink-green); padding: 2px 8px; font-size: var(--fs-s); cursor: pointer; white-space: nowrap; }
+.skl-btns button { background: var(--btn-green); border: 1px solid var(--line-green); color: var(--ink-green); padding: 3px 2px; font-size: var(--fs-s); cursor: pointer; white-space: nowrap; min-width: 0; text-align: center; }
 .skl-btns button.dim { background: var(--menu-bg); border-color: var(--vctl-line); color: var(--ink-menu); } .skl-btns button.dim:hover { background: var(--base-21); }
 .skl-btns button.red { background: var(--danger-15); border-color: var(--danger-36); color: var(--danger-85); } .skl-btns button.red:hover { background: var(--danger-20); }
-.skl-btns button.skl-on { font: bold var(--fs-xs) var(--font-label); color: var(--menu-accent); background: none; border-color: var(--line-green); cursor: default; padding: 3px 8px; }
-.skl-btns .skl-more { padding: 2px 6px; }
-.skl-lock { color: var(--ink-dim); font-size: var(--fs-xs); white-space: nowrap; padding: 0 4px; min-width: 64px; text-align: center; }
+.skl-btns button.skl-on { font: bold var(--fs-xs) var(--font-label); color: var(--menu-accent); background: none; border-color: var(--line-green); cursor: default; }
+.skl-lock { color: var(--ink-dim); font-size: var(--fs-xs); text-align: center; }
+.skl-row:not(.skl-tile) { display: grid; grid-template-columns: 14px 74px minmax(0, 1fr) 60px 56px 64px 78px 62px 28px; min-height: 30px; padding: 3px 10px; }
+.skl-row:not(.skl-tile) > .skl-n { grid-column: 3; }
+.skl-row:not(.skl-tile) .skl-btns { display: contents; }
+.skl-row:not(.skl-tile) .skl-btns > * { grid-row: 1; }
+.skl-row:not(.skl-tile) .skl-btns > :nth-child(1) { grid-column: 6; } .skl-row:not(.skl-tile) .skl-btns > :nth-child(2) { grid-column: 7; }
+.skl-row:not(.skl-tile) .skl-btns > :nth-child(3) { grid-column: 8; } .skl-row:not(.skl-tile) .skl-btns > :nth-child(4) { grid-column: 9; }
+.skl-row:not(.skl-tile):not(:hover):not(.on) .skl-btns button.dim:not(:focus-visible) { background: none; border-color: transparent; color: var(--ink-muted); }
+.skl-row.cur:not(.skl-tile) { box-shadow: inset 3px 0 0 var(--green); }
 .skl-row.on .skl-btns button.skl-on, .skl-row.on .skl-lock { color: var(--list-sel-ink); border-color: var(--list-sel-ink); }
-/* a narrow Library: the file name goes first, then size and date; the buttons always stay */
-@container (max-width: 820px) { .skl-row .skl-f { display: none; } }
-@container (max-width: 700px) { .skl-row .skl-sz, .skl-row .skl-dt { display: none; } }
+/* a narrow Library: size and date go; the buttons always stay */
+@container (max-width: 700px) {
+  .skl-row .skl-sz, .skl-row .skl-dt { display: none; }
+  .skl-row:not(.skl-tile) { grid-template-columns: 14px 74px minmax(0, 1fr) 0 0 60px 76px 56px 26px; gap: 6px; }
+}
+/* the bottom bar: Delete stands out once skins of yours are selected */
+.skl-seln { color: var(--ink-muted); font-size: var(--fs-m); }
+.skl-bar button#sklSelX { background: none; border-color: transparent; padding-inline: 4px; text-decoration: underline dotted; text-underline-offset: 2px; }
+.skl-bar button#sklDel { padding: 5px 14px; }
+.skl-bar button#sklDel:disabled { opacity: 1; background: none; border: 1px dashed var(--vctl-line); color: var(--ink-muted); }
+.skl-bar button#sklDel:not(:disabled) { background: var(--danger-36); border-color: var(--danger-71); color: var(--danger-92); font-weight: bold; }
+.skl-bar button#sklDel:hover:not(:disabled) { background: var(--danger-36b); }
 /* Library segment bar: ALL / VIDEO / MP3 / PLAYLISTS / CLIPS are one group; SKINS stands apart */
 
 /* ---- 2.2 YouTube History */
@@ -959,20 +981,26 @@ body.mini .win[data-win="main"] > .frame-tb, body.mini #deck, body.mini #updBar,
 .lt.miss .lt-n { color: var(--ink-dim); text-decoration: line-through; }
 .lt-s { padding: 0 7px 6px; color: var(--ink-dim); font-size: var(--fs-s); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .lt-s .dlm-tag { margin-left: 4px; }
-/* Library → SKINS in Preview: a big mini-player per skin; Apply / Edit / ⋯ on hover (and on the selected one) */
-#sklList .lp-grid { padding: 6px 0 10px; }
+/* Library → SKINS in Preview: a big mini-player per skin; its buttons on hover, and on the selected one when it's the only one.
+   4.1.1: they stay inside the picture: Apply, and below it Edit | Delete | ⋯ (a built-in: Edit a copy | ⋯) */
+#sklList .lp-grid { grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); padding: 6px 10px 12px; }
 .skl-row.skl-tile { display: block; padding: 0; border: 1px solid var(--base-18); background: var(--menu-bg); position: relative; }
-.skl-row.skl-tile.on { border-color: var(--line-green); box-shadow: inset 0 0 0 1px var(--line-green); }
+.skl-row.skl-tile:hover { border-color: var(--vctl-line); }
+.skl-row.skl-tile.on { background: var(--pl-sel); border-color: var(--line-green); box-shadow: inset 0 0 0 1px var(--line-green); }
+.skt-pic { position: relative; }
 .skt-pv { aspect-ratio: 16 / 9; display: flex; flex-direction: column; border-bottom: 1px solid var(--black); }
 .skt-pv .tb { height: 9px; } .skt-pv .bd { flex: 1; display: flex; gap: 4px; padding: 5px; }
 .skt-pv .lcd { width: 48%; display: flex; align-items: center; justify-content: center; font: bold 18px var(--font-lcd); }
 .skt-pv .ls { flex: 1; display: flex; flex-direction: column; gap: 3px; padding: 4px; } .skt-pv .ls i { height: 4px; border-radius: 1px; display: block; }
 .skt-on { position: absolute; right: 4px; top: 4px; background: var(--green); color: var(--black); font: bold 10px var(--font-ui); padding: 0 4px; }
-.skl-tile > .dlm-cb { position: absolute; left: 4px; top: 13px; }
+.skl-tile > .dlm-cb { position: absolute; left: 5px; top: 14px; width: 14px; height: 14px; }
 .skl-tile .skl-n { display: block; padding: 5px 7px 6px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .skl-tile .skl-n small { display: block; margin: 0; }
-.skl-tile .skl-btns { position: absolute; left: 4px; right: 4px; top: 40%; justify-content: center; flex-wrap: wrap; gap: 3px; visibility: hidden; }
-.skl-tile:hover .skl-btns, .skl-tile.on .skl-btns { visibility: visible; }
+.skl-tile .skl-btns { position: absolute; left: 5px; right: 5px; bottom: 5px; display: grid; grid-template-columns: 1fr 1fr auto; gap: 3px; visibility: hidden; }
+.skl-tile .skl-btns button { box-shadow: 0 1px 5px var(--black-a70); }
+.skl-tile .skl-btns [data-a=apply] { grid-column: 1 / -1; } .skl-tile.bi .skl-btns [data-a=edit] { grid-column: 1 / 3; }
+.skl-tile .skl-btns .skl-more { padding-inline: 7px; }
+.skl-tile:not(.on):hover .skl-btns, .skl-tile.solo .skl-btns { visibility: visible; }
 .skl-tile .skl-n input { width: 100%; }
 .ptab.hist.compact { gap: 3px; padding-left: 7px; padding-right: 7px; }
 .ptab.hist.compact .ct { display: none; }

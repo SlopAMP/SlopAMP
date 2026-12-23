@@ -63,6 +63,7 @@ const S = {
   dlLimit: 0,          // 2.9.1: the downloads folder's size limit in GB (0 = off), set in "?" → Downloads folder
   startMode: 'spot',   // 2.9.2 Settings → General → Open where you left off: spot (the last item, same spot) | top | none
   askCloseDl: true,    // 2.9.2 Settings → General → Ask before closing while something downloads
+  askSaveExit: true,   // 4.1.1 Settings → General → Ask to save playlists before exiting
   skipSecs: 10,        // 2.9.2 Settings → Playback → Skip countdown (0 = off)
   audioOut: null,      // 4.1.0 Sound output: null = System default, or { label } (saved by name: the ids change every launch)
   clipPreset: 0,       // 2.9.4 CLIP: the length preset used last (s), underlined
@@ -1684,7 +1685,7 @@ list.addEventListener('contextmenu', (e) => {
   if (S.items.length) entries.push(null, ['Sort by title', () => sortList((a, b) => a.title.localeCompare(b.title, undefined, { numeric: true }))], ['Randomize order', () => sortList(() => Math.random() - 0.5)], ['Clear playlist', clearList]);
   showCtxMenu(entries, e.clientX, e.clientY, e.target.ownerDocument);
 });
-function showCtxMenu(entries, x, y, doc) {
+function showCtxMenu(entries, x, y, doc, flipY) {
   ctx.innerHTML = '';
   for (const en of entries) {
     if (!en) { ctx.appendChild(document.createElement('hr')); continue; }
@@ -1693,7 +1694,7 @@ function showCtxMenu(entries, x, y, doc) {
     if (en[2]) d.className = 'off'; else d.onclick = () => { hideCtx(); en[1](); };     // en[2]: greyed out
     ctx.appendChild(d);
   }
-  WM.popup(ctx, { doc, x, y });
+  WM.popup(ctx, { doc, x, y, flipY });     // flipY: the top of the button it opened from; no room below, it opens above that
 }
 function hideCtx() { ctx.classList.add('hidden'); }
 WM.onDocs('mousedown', (e) => { if (!ctx.contains(e.target)) hideCtx(); if (!$('#dlMenu').contains(e.target) && e.target !== $('#bDl') && !$('#bDl').contains(e.target)) hideDlMenu(); });
@@ -2676,6 +2677,7 @@ async function quickSaveAll() {
   const extra = [empty ? `${empty} now empty` : '', bad ? `${bad} failed` : ''].filter(Boolean).join(', ');
   toast(`${bad ? '' : '\u2713 '}Saved ${ok} playlist${ok === 1 ? '' : 's'}${extra ? ` (${extra})` : ''}`, 2600);
   if ($('#dlmDlg').open) dlmRefresh();
+  return res;
 }
 async function savePlaylistFile() {
   if (histOnScreen()) { histSaveCopy(); return; }
@@ -3374,14 +3376,25 @@ function showDlBar({ text, pct = 0, busy = false, buttons = [], hideAfter = 0, c
 }
 function confirmBox(title, text, okLabel) { return choiceBox(title, text, okLabel).then(v => v === 'ok'); }
 // Three-way box (2.4): resolves 'ok', 'alt' (the extra button, when altLabel is given) or 'cancel'.
-function choiceBox(title, text, okLabel, altLabel) {
+// o (4.1.1): { warn, rows: [[name, note, strong]], note }: a warning above the text, a list and a line under it; OK is
+// then the main button and has the focus (Enter).
+function choiceBox(title, text, okLabel, altLabel, o) {
   return new Promise((resolve) => {
     const d = $('#confirmDlg');
     $('#confirmTitle').textContent = osText(title); $('#confirmText').textContent = osText(text); $('#confirmOk').textContent = okLabel || 'OK';
+    $('#confirmOk').classList.toggle('go', !!o);
+    if (o) {
+      const box = $('#confirmText'), mk = (cls, t) => { const e = box.ownerDocument.createElement('div'); e.className = cls; e.textContent = t || ''; return e; };
+      if (o.warn) box.prepend(mk('ask-warn', osText(o.warn)));
+      const l = mk('ask-list');
+      for (const [name, note, strong] of o.rows) { const r = mk('ask-row'), n = mk('ask-n', name); n.title = name; r.append(n, mk(`ask-s${strong ? ' strong' : ''}`, note)); l.append(r); }
+      box.append(l, mk('', osText(o.note)));
+    }
     $('#confirmAlt').textContent = altLabel || ''; $('#confirmAlt').classList.toggle('hidden', !altLabel);
     d.returnValue = 'cancel';
     d.addEventListener('close', () => resolve(['ok', 'alt'].includes(d.returnValue) ? d.returnValue : 'cancel'), { once: true });
     d.showModal();
+    if (o) $('#confirmOk').focus();
   });
 }
 async function deleteLocalCopy(item) {
@@ -7601,7 +7614,7 @@ async function setPaint() {
   clearTimeout(setPaintT);
   const opt = (sel, list, val) => { sel.innerHTML = list.map(([v, l, off]) => `<option value="${htmlEsc(String(v))}"${off ? ' disabled' : ''}>${htmlEsc(l)}</option>`).join(''); sel.value = String(val); };
   // General
-  $('#setStart').value = S.startMode; $('#setAskClose').checked = S.askCloseDl; setXAcctSel();
+  $('#setStart').value = S.startMode; $('#setAskClose').checked = S.askCloseDl; $('#setAskSave').checked = S.askSaveExit; setXAcctSel();
   // Playback
   $('#setRemaining').checked = !!S.remaining; $('#setSkip').value = String(S.skipSecs); $('#setEq').checked = !!S.eq.on;
   aoDevices().then((l) => { AO.list = l; aoRender(); });
@@ -7644,6 +7657,7 @@ async function setPaint() {
 // General
 $('#setStart').onchange = (e) => { S.startMode = ['spot', 'top', 'none'].includes(e.target.value) ? e.target.value : 'spot'; saveSoon(); };
 $('#setAskClose').onchange = (e) => { S.askCloseDl = e.target.checked; saveNow(); };
+$('#setAskSave').onchange = (e) => { S.askSaveExit = e.target.checked; saveNow(); };      // 4.1.1
 // Playback
 $('#setRemaining').onchange = (e) => { S.remaining = e.target.checked; saveSoon(); drawClock(); };
 $('#setAudioOut').onchange = (e) => aoPick(e.target.value || null);
@@ -7693,19 +7707,59 @@ $('#setAbout').onclick = () => openAbout();
 // 3.0.0: Settings → About: the tip line's @HeyoPatriot, @slopAMPapp and slopamp.com open in the default browser
 $('#setPanel').addEventListener('click', (e) => { const a = e.target.closest('.set-tip a[data-url]'); if (a) { e.preventDefault(); P.openExternal(a.dataset.url); } });
 
-// ✕ (and the tray's Quit): main.js asks the player first while something downloads (Settings → General)
+// ✕, Alt+F4, the tray's Quit, ⌘Q, the Dock's Quit: main.js (closeAsk) asks the player first (Settings → General → Closing)
 function closeApp() { recordResume(); saveNow(); P.close(); }
 let closeAsking = false;
-P.onCloseAsk(async () => {
-  if (closeAsking) return; closeAsking = true;
-  const n = [...DL.values()].filter(d => DL_BUSY.includes(d.status)).length, cb = CB.run;
-  const ok = !n && cb ? await confirmBox(`A batch convert is running (${cb.n} / ${cb.total})`,      // 3.0.0
-    'Closing SlopAMP stops it now: the file being converted isn’t kept, and the rest aren’t converted. The ones already done stay in Downloads\\SlopAMP\\Converted.\n\n(Settings → General → “Ask before closing while something downloads” turns this question off.)', 'Close anyway')
-    : await confirmBox(n > 1 ? `${n} downloads are still running` : 'A download is still running',
-      'Closing SlopAMP stops it now; you can download it again later.\n\n(Settings → General → “Ask before closing while something downloads” turns this question off.)', 'Close anyway');
+P.onCloseAsk(async ({ busy, save }) => {
+  P.closeAck();
+  if (closeAsking) { P.closeShow(); return; }        // already asking: bring the question up
+  closeAsking = true;
+  let leave = true;                                  // should asking itself fail, SlopAMP still closes (the tabs are kept)
+  try { leave = await exitAsk(busy, save); } catch (e) { console.warn('exit question failed', e); }
   closeAsking = false;
-  if (ok) { recordResume(); saveNow(); P.closeForce(); }
+  if (leave) { recordResume(); saveNow(); P.closeForce(); } else P.closeCancel();
 });
+// Resolves true to close. busy: a download or a batch convert is running (2.9.2); save: look for unsaved playlists (4.1.1).
+// One question for both; none when nothing runs and SAVE ALL would change nothing.
+async function exitAsk(busy, save) {
+  const list = save ? await exitUnsaved() : [];
+  if (!busy && !list.length) return true;
+  P.closeShow();
+  if (WM.body.contains('fs')) await toggleFullscreen(false);
+  const d = $('#confirmDlg');                        // another question is open: that one is cancelled
+  if (d.open) await new Promise((r) => { d.addEventListener('close', () => setTimeout(r, 0), { once: true }); d.close('cancel'); });
+  const n = [...DL.values()].filter(x => DL_BUSY.includes(x.status)).length, cb = CB.run;
+  if (!list.length) {
+    return !n && cb ? confirmBox(`A batch convert is running (${cb.n} / ${cb.total})`,      // 3.0.0
+      'Closing SlopAMP stops it now: the file being converted isn’t kept, and the rest aren’t converted. The ones already done stay in Downloads\\SlopAMP\\Converted.\n\n(Settings → General → “Ask before closing while something downloads” turns this question off.)', 'Close anyway')
+      : confirmBox(n > 1 ? `${n} downloads are still running` : 'A download is still running',
+        'Closing SlopAMP stops it now; you can download it again later.\n\n(Settings → General → “Ask before closing while something downloads” turns this question off.)', 'Close anyway');
+  }
+  const back = 'Your tabs come back next time either way.', one = list.length === 1;
+  const c = await choiceBox('Save your playlists before exiting?', `${one ? '1 playlist has changes that aren’t in its file yet:' : `${list.length} playlists have changes that aren’t in their files yet:`}`, 'Save All & Exit', 'Exit without saving', {
+    warn: !busy ? '' : !n && cb ? `A batch convert is running (${cb.n} / ${cb.total}). Exiting stops it; the files already done are kept.`
+      : n > 1 ? `${n} downloads are still running. Exiting stops them; you can download them again later.` : 'A download is still running. Exiting stops it; you can download it again later.',
+    rows: list.map(t => [t.name, t.state === 'emptied' ? 'now empty: its file will be emptied' : `${t.state} · ${plural(t.items, 'item', 'items')}`, t.state === 'emptied']),
+    note: `${back} Saving updates the files in your Playlists folder. (Settings → General turns this question off.)`
+  });
+  if (c !== 'ok') return c === 'alt';
+  for (;;) {
+    let res;
+    try { res = await quickSaveAll(); } catch (e) { res = [{ name: 'Your playlists', ok: false, error: 'Something went wrong while saving.' }]; }
+    const bad = res.filter(r => !r.ok), good = res.length - bad.length;
+    if (!bad.length) return true;
+    const again = await choiceBox(bad.length === 1 ? 'One playlist couldn’t be saved' : `${bad.length} playlists couldn’t be saved`, '', 'Try again', 'Exit anyway', {
+      rows: bad.map(r => [r.name.replace(PL_FILE_RE, ''), r.error, true]),
+      note: `${good ? `${good === 1 ? 'The other one was' : `The other ${good} were`} saved. ` : ''}SlopAMP is still open. ${back}`
+    });
+    if (again !== 'ok') return again === 'alt';
+  }
+}
+// the tabs SAVE ALL would write something new for (main.js playlist:unsaved); no answer in 3 s (a drive that's gone): none
+function exitUnsaved() {
+  const tabs = S.tabs.filter(t => !isHist(t)).map(t => ({ name: t.name, src: t.src, items: t.items.map((it) => { const { type, path, url, title } = it, k = nameKey(it); return { type, path, url, title, named: !!(k && S.names[k]) }; }) }));
+  return Promise.race([P.unsaved(tabs), new Promise(r => setTimeout(() => r([]), 3000))]);
+}
 
 // ------------------------------------------------------------------ YOUTUBE window (2.3)
 // youtube.com in a SlopAMP window: the YOUTUBE button on the playlist (or Layout → YOUTUBE). Opening it moves
@@ -7862,29 +7916,30 @@ function sklRender() {
   const q = dlmQ('skins');
   $('#dlmSearchX').classList.toggle('hidden', !q);
   const sw = (s) => `<span class="skl-sw">${(s.sw && s.sw.length === 6 ? s.sw : WM.skins.list[0].sw).map(c => `<i style="background:${htmlEsc(c)}"></i>`).join('')}</span>`;
-  const btns = (s, user) => `<span class="skl-btns">`
-    + (s.id === on ? '<button type="button" class="skl-on" disabled title="The skin you have on">&#10003; ON</button>'
+  const btns = (s, user, tile) => `<span class="skl-btns">`
+    + (s.id === on ? tile ? '' : '<button type="button" class="skl-on" disabled title="The skin you have on">&#10003; ON</button>'
       : `<button type="button" class="skl-b" data-a="apply" title="Put this skin on">Apply</button>`)
-    + (user ? '<button type="button" class="skl-b dim" data-a="edit" title="Open the Skin Editor on this skin">&#9998; Edit</button>'
-      : '<button type="button" class="skl-b dim" data-a="edit" title="Built-in skins can’t be changed: this opens the Skin Editor on a copy you save as your own">&#9998; Edit a copy</button>')
-    + (user ? '<button type="button" class="skl-b red" data-a="del" title="' + osText('Move this skin to the Recycle Bin') + '">&#x1F5D1; Delete</button>'
-      : '<span class="skl-lock" title="Built-in skins can’t be deleted">&#x1F512; built-in</span>')
+    + (user ? '<button type="button" class="skl-b dim" data-a="edit" title="Open the Skin Editor on this skin">Edit</button>'
+      : '<button type="button" class="skl-b dim" data-a="edit" title="Built-in skins can’t be changed: this opens the Skin Editor on a copy you save as your own">Edit a copy</button>')
+    + (user ? '<button type="button" class="skl-b red" data-a="del" title="' + osText('Move this skin to the Recycle Bin') + '">Delete</button>'
+      : tile ? '' : '<span class="skl-lock" title="Built-in skins can’t be deleted">&#x1F512;</span>')
     + `<button type="button" class="skl-b dim skl-more" data-a="more" title="More: ${user ? osText('Rename, Export, Show in Explorer') : 'Export'}">&#8943;</button></span>`;
-  // 2.7 Preview: a tile per skin (a big mini-player in its colours); the same buttons, shown on hover
+  // 2.7 Preview: a tile per skin (a big mini-player in its colours); the same buttons, shown on hover. 4.1.1: they sit
+  // inside the picture, also on the selected tile when it's the only one (solo); a built-in's lock is in its caption
   const pvS = lpOn('skins');
   const skPv = (s) => { const [fr, tb, lc, onc, li, tx] = s.sw && s.sw.length === 6 ? s.sw : WM.skins.list[0].sw; return `<div class="skt-pv" style="background:${htmlEsc(fr)}"><div class="tb" style="background:${htmlEsc(tb)}"></div><div class="bd"><div class="lcd" style="background:${htmlEsc(lc)};color:${htmlEsc(onc)};text-shadow:0 0 5px ${htmlEsc(onc)}">0:42</div><div class="ls" style="background:${htmlEsc(li)}">${[85, 60, 72, 50, 66].map((x, k) => `<i style="width:${x}%;background:${htmlEsc(tx)};opacity:${1 - k * 0.14}"></i>`).join('')}</div></div></div>`; };
-  const tile = (s, user) => `<div class="skl-row skl-tile${SKL.sel.has(s.id) ? ' on' : ''}${s.id === on ? ' cur' : ''}" data-id="${htmlEsc(s.id)}" title="${htmlEsc(s.name)}">${skPv(s)}${s.id === on ? '<span class="skt-on">&#10003; ON</span>' : ''}`
+  const tile = (s, user) => `<div class="skl-row skl-tile${user ? '' : ' bi'}${SKL.sel.has(s.id) ? ` on${SKL.sel.size === 1 ? ' solo' : ''}` : ''}${s.id === on ? ' cur' : ''}" data-id="${htmlEsc(s.id)}" title="${htmlEsc(s.name)}"><div class="skt-pic">${skPv(s)}${s.id === on ? '<span class="skt-on">&#10003; ON</span>' : ''}${btns(s, user, true)}</div>`
     + (user ? `<span class="dlm-cb${SKL.sel.has(s.id) ? ' on' : ''}"></span>` : '')
     + (SKL.renaming === s.id ? `<span class="skl-n"><input type="text" id="sklRenIn" maxlength="60" value="${htmlEsc(s.name)}" spellcheck="false"></span>`
-      : `<span class="skl-n">${htmlEsc(s.name)}<small>${user ? (s.baseName ? `from ${htmlEsc(s.baseName)}` : `${htmlEsc(s.slug)}.css`) : `built-in · ${htmlEsc(s.group)}`}</small></span>`)
-    + btns(s, user) + '</div>';
+      : `<span class="skl-n">${htmlEsc(s.name)}<small>${user ? (s.baseName ? `from ${htmlEsc(s.baseName)}` : `${htmlEsc(s.slug)}.css`) : `&#x1F512; built-in · ${htmlEsc(s.group)}`}</small></span>`)
+    + '</div>';
   const list = (arr, user) => (pvS ? `<div class="lp-grid">${arr.map(s => tile(s, user)).join('')}</div>` : arr.map(s => row(s, user)).join(''));
   const row = (s, user) => `<div class="skl-row${SKL.sel.has(s.id) ? ' on' : ''}${s.id === on ? ' cur' : ''}" data-id="${htmlEsc(s.id)}">`
     + (user ? `<span class="dlm-cb${SKL.sel.has(s.id) ? ' on' : ''}"></span>` : '<span class="dlm-cb" style="visibility:hidden"></span>')
     + sw(s)
     + (SKL.renaming === s.id ? `<span class="skl-n"><input type="text" id="sklRenIn" maxlength="60" value="${htmlEsc(s.name)}" spellcheck="false"></span>`
-      : `<span class="skl-n">${htmlEsc(s.name)}${user ? (s.baseName ? `<small>from ${htmlEsc(s.baseName)}</small>` : '') : `<small>built-in · ${htmlEsc(s.group)}</small>`}</span>`)
-    + (user ? `<span class="skl-f">${htmlEsc(s.slug)}.css</span><span class="skl-sz">${fmtSize(s.size)}</span><span class="skl-dt">${fmtDate(s.mtime)}</span>` : '')   // built-ins: the name gets the room
+      : `<span class="skl-n">${htmlEsc(s.name)}${user ? (s.baseName ? `<small>from ${htmlEsc(s.baseName)}</small>` : '') : `<small>${htmlEsc(s.group)}</small>`}</span>`)
+    + (user ? `<span class="skl-sz">${fmtSize(s.size)}</span><span class="skl-dt">${fmtDate(s.mtime)}</span>` : '')
     + btns(s, user) + '</div>';
   // bug #4 (2.6): a search that matches nothing says so (one note when neither list has a match)
   $('#sklList').innerHTML = q && !mine.length && !built.length
@@ -7894,7 +7949,9 @@ function sklRender() {
     + `<div class="skl-sec"><span>Built-in (${WM.skins.list.length}) · can’t be changed or deleted</span></div>` + (built.length ? list(built, false) : `<div class="skl-empty">No built-in skins match “${htmlEsc(q)}”.</div>`);
   const del = [...SKL.sel].filter(sklUser);
   $('#sklDel').disabled = !del.length;
-  $('#sklDel').innerHTML = `&#x1F5D1; Delete selected${del.length ? ` (${del.length})` : ''}`;
+  $('#sklDel').innerHTML = `&#x1F5D1; ${del.length ? `Delete ${plural(del.length, 'skin', 'skins')}&#8230;` : 'Delete selected'}`;
+  $('#sklSelN').textContent = del.length ? `${del.length} selected` : all.length ? 'Select skins of yours to delete' : '';
+  $('#sklSelX').classList.toggle('hidden', !del.length);
   const ri = $('#sklRenIn'); if (ri && ri.ownerDocument.activeElement !== ri) { ri.focus(); ri.select(); }
 }
 function sklSelectOnly(id) {
@@ -7912,7 +7969,11 @@ $('#sklList').addEventListener('click', (e) => {
     if (a === 'apply') sklApply(id);
     else if (a === 'edit') sklEdit(id);
     else if (a === 'del') sklDelete([id]);
-    else if (a === 'more') { const rc = b.getBoundingClientRect(); sklMenu(id, rc.right - 4, rc.bottom, b.ownerDocument); }
+    else if (a === 'more') {
+      // sklRender() above may have replaced the clicked button: a removed one measures 0,0, so measure the one there now (4.1.1)
+      const nb = b.isConnected ? b : [...$('#sklList').querySelectorAll('.skl-row')].find(x => x.dataset.id === id).querySelector('button[data-a=more]');
+      const rc = nb.getBoundingClientRect(); sklMenu(id, rc.right - 4, rc.bottom, nb.ownerDocument, rc.top);
+    }
     return;
   }
   const order = [...$('#sklList').querySelectorAll('.skl-row')].map(x => x.dataset.id), i = order.indexOf(id);
@@ -7942,12 +8003,12 @@ $('#sklList').addEventListener('contextmenu', (e) => {
   if (!SKL.sel.has(r.dataset.id)) { sklSelectOnly(r.dataset.id); sklRender(); }
   sklMenu(r.dataset.id, e.clientX, e.clientY, e.target.ownerDocument);
 });
-function sklMenu(id, x, y, doc) {
+function sklMenu(id, x, y, doc, flipY) {
   const user = sklUser(id), on = id === WM.skins.saved;
   const en = user ? [['Rename…', () => sklRename(id)], ['Export…', () => sklExport(id)], [osText('Show in Explorer'), () => P.skinReveal(id)], null] : [['Export…', () => sklExport(id)], null];
   en.push([on ? '✓ On now' : 'Apply', () => sklApply(id), on], [user ? 'Edit' : 'Edit a copy', () => sklEdit(id)]);
   if (user) en.push(['Delete…', () => sklDelete([id])]);
-  showCtxMenu(en, x, y, doc);
+  showCtxMenu(en, x, y, doc, flipY);
 }
 async function sklApply(id) {
   if (id === WM.skins.saved) return;
@@ -8021,6 +8082,7 @@ $('#sklImport').onclick = async () => {
   await sklRefresh();
 };
 $('#sklDel').onclick = () => sklDelete([...SKL.sel]);
+$('#sklSelX').onclick = () => { SKL.sel.clear(); SKL.anchor = -1; sklRender(); };      // 4.1.1
 // ------------------------------------------------------------------ Library: size, download info, re-checks
 // size: drag the grip (the dialog stays centred, so the width changes twice as fast as the cursor)
 function dlmApplySize() {
@@ -8062,7 +8124,7 @@ function stateSnapshot() {
     tabs: S.tabs.map(t => ({ id: t.id, name: t.name, current: t.current >= 0 || !bootLast || t !== PT() ? t.current : t.items.indexOf(bootLast), src: t.src || undefined, items: t.items.map(({ id, type, path, url, vid, music, live, title, duration, hasVideo, noEmbed, start, localVideo, localAudio, at }) => ({ id, type, path, url, vid, music, live, title, duration, hasVideo, noEmbed, start, localVideo, localAudio, at })) })),
     tab: S.tab, playTab: S.playTab, vis: S.vis, volume: S.volume, muted: S.muted, shuffle: S.shuffle, repeat: S.repeat,
     showVideo: S.showVideo, showPlaylist: S.showPlaylist, plShade: S.plShade, vidShade: S.vidShade, remaining: S.remaining, plHeight: S.plHeight, visMode, eq: S.eq,
-    resume: S.resume, names: S.names, renameFile: S.renameFile, subsOn: S.subsOn, lib: S.lib, dlFormat: S.dlFormat, xPlay: S.xPlay, dlLimit: S.dlLimit, favs: S.favs, startMode: S.startMode, askCloseDl: S.askCloseDl, skipSecs: S.skipSecs, audioOut: S.audioOut, clipPreset: S.clipPreset, clipGif: S.clipGif, xAccount: S.xAccount, convPreset: S.convPreset, clipCap: S.clipCap, clipCard: S.clipCard, clipOwn: S.clipOwn, clipWebp: S.clipWebp, mp3q: S.mp3q, dlWarn: S.dlWarn, xq: S.xq, hist: S.hist, xhist: S.xhist
+    resume: S.resume, names: S.names, renameFile: S.renameFile, subsOn: S.subsOn, lib: S.lib, dlFormat: S.dlFormat, xPlay: S.xPlay, dlLimit: S.dlLimit, favs: S.favs, startMode: S.startMode, askCloseDl: S.askCloseDl, askSaveExit: S.askSaveExit, skipSecs: S.skipSecs, audioOut: S.audioOut, clipPreset: S.clipPreset, clipGif: S.clipGif, xAccount: S.xAccount, convPreset: S.convPreset, clipCap: S.clipCap, clipCard: S.clipCard, clipOwn: S.clipOwn, clipWebp: S.clipWebp, mp3q: S.mp3q, dlWarn: S.dlWarn, xq: S.xq, hist: S.hist, xhist: S.xhist
   };
 }
 function saveSoon() {
@@ -8172,7 +8234,7 @@ setInterval(() => { blink = !blink; }, 500);
     S.dlFormat = st.dlFormat === 'best' ? 'best' : 'xready';
     S.xPlay = st.xPlay === 'ask' ? 'ask' : 'stream';
     S.startMode = ['spot', 'top', 'none'].includes(st.startMode) ? st.startMode : 'spot';      // 2.9.2
-    S.askCloseDl = st.askCloseDl !== false;
+    S.askCloseDl = st.askCloseDl !== false; S.askSaveExit = st.askSaveExit !== false;
     S.clipPreset = [5, 10, 15, 20, 25, 30, 60].includes(st.clipPreset) ? st.clipPreset : 0;          // 2.9.4 CLIP: remembered
     S.xAccount = ['free', 'premium'].includes(st.xAccount) ? st.xAccount : null;                     // 2.9.5: asked once
     S.convPreset = ['forx', 'small', 'phone', 'best'].includes(st.convPreset) ? st.convPreset : 'forx';

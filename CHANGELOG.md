@@ -1,5 +1,17 @@
 # Changelog
 
+## 4.1.1 — not released yet
+
+A tidier Skins Manager, and SlopAMP asks about unsaved playlists before it closes. Windows, Linux and macOS.
+
+- **Library → SKINS: the buttons fit.** In Preview, a skin's buttons ran over the next card, which cut off Delete and hid ⋯, and the list scrolled sideways. They now sit inside the card: Apply, with Edit, Delete and ⋯ below it (built-ins: Apply, Edit a copy and ⋯, and a lock in the caption). In Classic the buttons line up in columns, quieter until you point at a row, and the file name column is gone. The section titles stay in view while you scroll.
+- **Fixed:** ⋯ on a skin that wasn't selected opened its menu in the Library's top-left corner. It now opens at the button, or above it when there's no room below.
+- **Delete selected is easy to see.** It says how many skins it deletes and turns red once some of yours are selected; Clear selects none.
+- **Save your playlists before exiting?** When you close SlopAMP and SAVE ALL would change a playlist file, it lists those playlists and asks: Save All & Exit, Exit without saving, or Cancel. Your tabs come back next time either way. With a download or a convert running it's one question for both. If a file can't be written, SlopAMP stays open and says why. Not asked when an update restarts SlopAMP, or when the computer shuts down or logs out. Settings → General → Ask to save playlists before exiting turns it off.
+- **Fixed:** quitting from the system (such as the Dock's Quit on a Mac) while something downloaded skipped the question and left SlopAMP open but not working for 8 seconds.
+- **Fixed:** after Cancel on "A download is still running" at an update's restart, the update still installed the next time SlopAMP closed.
+- Tests: `tests/skins-and-tabs.js` (the buttons in every skin, 640 to 880 px wide) and `tests/settings-292.js` (every way out).
+
 ## 4.1.0 — released Dec 13, 2026
 
 Internet radio, a choice of where the sound goes, and a lighter visualizer.

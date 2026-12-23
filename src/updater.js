@@ -257,6 +257,15 @@ class Updater {
     return true;
   }
 
+  // 4.1.1: the user chose to stay when SlopAMP asked before closing: the update waits for the next "Restart and install"
+  cancelInstall() {
+    if (!this.installOnQuit) return;
+    this.installOnQuit = null;
+    this.patch({ pending: undefined });
+    this.set({ status: 'ready' });
+    this.log('update restart cancelled');
+  }
+
   // Called once SlopAMP has quit cleanly (windows closed, state saved). Resolves false if the installer
   // couldn't be started; main then reopens SlopAMP instead of leaving the user with nothing.
   async startInstaller() {

@@ -1,5 +1,5 @@
 'use strict';
-const { app, BrowserWindow, ipcMain, dialog, shell, net, screen, Menu, globalShortcut, Tray, nativeImage, clipboard } = require('electron');
+const { app, BrowserWindow, ipcMain, dialog, shell, net, screen, Menu, globalShortcut, Tray, nativeImage, clipboard, powerMonitor } = require('electron');
 const path = require('path');
 const fs = require('fs');
 const { MediaServer, isMediaFile, encoderArgs } = require('./media');
@@ -96,6 +96,9 @@ const ytdlpDir = [path.join(process.resourcesPath || '', 'ytdlp'), path.join(__d
   .find(d => fs.existsSync(path.join(d, process.platform === 'win32' ? 'yt-dlp.exe' : 'yt-dlp'))) || path.join(process.resourcesPath || '', 'ytdlp');
 let closing = false;
 let closeOk = false;    // 2.9.2: closing was confirmed (or nothing was downloading)
+let sysQuitAt = 0;       // 4.1.1: when the system said it's shutting down or logging out (never ask then)
+let closeAckT = null;    // 4.1.1: runs while the player hasn't answered "may I close?"
+let extCloses = [];      // 4.1.1: recent close requests from outside SlopAMP (see outsideClose)
 let convertBusy = false; // 3.0.0: a batch convert is running (closing asks first, like a download)
 const pendingOpen = [];
 
@@ -222,7 +225,7 @@ function createWindow() {
   // The YOUTUBE window's page appears / goes with its panel (2.3)
   ytweb = new YtWeb({ wm, log, send: (ch, v) => { if (win && !win.isDestroyed()) win.webContents.send(ch, v); } });
   wm.onPanel = (id, shown) => { if (id === 'ytweb') { if (shown) ytweb.show(); else ytweb.hide(); } };
-  if (isDev) global.__slopamp = { wm, ytweb, get clipper() { return clipper; }, get thumbs() { return thumbs; }, get xstream() { return xstream; }, get server() { return server; }, sys: { toTray: () => toTray(), fromTray: () => fromTray(), get inTray() { return inTray; }, get tray() { return tray; }, get title() { return trayTitle; }, menu: () => trayMenu().items.map(i => i.label), aoMenu: () => { const m = trayMenu().items.find(i => i.label === 'Sound output'); return m ? m.submenu.items.map(i => ({ label: i.label, checked: i.checked, enabled: i.enabled })) : null; }, aoPick: (l) => { const m = trayMenu().items.find(i => i.label === 'Sound output'); const it = m && m.submenu.items.find(i => i.label === l); if (it) it.click(); return !!it; }, mediaKeys: () => Object.keys(MEDIA_KEYS).filter(a => globalShortcut.isRegistered(a)) } };   // for the test scripts
+  if (isDev) global.__slopamp = { wm, ytweb, get clipper() { return clipper; }, get thumbs() { return thumbs; }, get xstream() { return xstream; }, get server() { return server; }, get updater() { return updater; }, noAsk: () => { closeOk = true; }, sys: { toTray: () => toTray(), fromTray: () => fromTray(), get inTray() { return inTray; }, get tray() { return tray; }, get title() { return trayTitle; }, menu: () => trayMenu().items.map(i => i.label), aoMenu: () => { const m = trayMenu().items.find(i => i.label === 'Sound output'); return m ? m.submenu.items.map(i => ({ label: i.label, checked: i.checked, enabled: i.enabled })) : null; }, aoPick: (l) => { const m = trayMenu().items.find(i => i.label === 'Sound output'); const it = m && m.submenu.items.find(i => i.label === l); if (it) it.click(); return !!it; }, mediaKeys: () => Object.keys(MEDIA_KEYS).filter(a => globalShortcut.isRegistered(a)) } };   // for the test scripts
   Menu.setApplicationMenu(MAC ? macMenu() : null);
 
   const panelUrl = `${server.base}/app/panel.html`;
@@ -256,10 +259,9 @@ function createWindow() {
     }, 200);
   });
   win.on('close', (e) => {
-    // 2.9.2: Settings → General → Ask before closing while something downloads (on by default): the player asks
-    if (!closeOk && (currentState || loadState()).askCloseDl !== false && ((downloader && (downloader.active || downloader.queue.length)) || convertBusy) && !win.webContents.isDestroyed()) {
-      e.preventDefault(); win.webContents.send('app:close-ask'); return;
-    }
+    // The player asks first (closeAsk): 2.9.2 while something downloads, 4.1.1 when playlists aren't saved
+    if (!outsideClose() && closeAsk()) { e.preventDefault(); return; }
+    clearTimeout(closeAckT);
     // If the page hangs while closing, close the window anyway.
     setTimeout(() => { if (!w.isDestroyed()) { log('window did not close in 5 s; forcing it'); w.destroy(); } }, 5000);
     closing = true;
@@ -278,9 +280,40 @@ function createWindow() {
   if (process.env.PHOSPHOR_DEVTOOLS === '1') win.webContents.openDevTools({ mode: 'detach' });
 }
 
+// ---------- closing: ask first? ----------
+// Settings → General → Closing, both on by default: ask while something downloads or converts (2.9.2), and when SAVE ALL
+// would change a playlist file (4.1.1). The player knows its tabs, so it decides and asks (app.js onCloseAsk), then
+// answers win:close-force or win:close-cancel. Returns true when it was asked: the caller holds the close.
+// Never when the system shuts down or logs out (it would wait for the answer), nor to save on an update's restart
+// (the tabs come back by themselves).
+function closeAsk() {
+  if (closeOk || closing || Date.now() - sysQuitAt < 60000 || !win || win.isDestroyed() || win.webContents.isDestroyed() || win.webContents.isCrashed()) return false;
+  const s = currentState || loadState();
+  const busy = s.askCloseDl !== false && !!((downloader && (downloader.active || downloader.queue.length)) || convertBusy);
+  const save = s.askSaveExit !== false && !(updater && updater.installOnQuit);
+  if (!busy && !save) return false;
+  win.webContents.send('app:close-ask', { busy, save });
+  clearTimeout(closeAckT);       // a page that hangs can't ask: close anyway
+  closeAckT = setTimeout(() => { log('the player didn’t answer in 3 s; closing without asking'); closeNow(); }, 3000);
+  return true;
+}
+function closeNow() { closeOk = true; clearTimeout(closeAckT); if (win && !win.isDestroyed()) win.close(); }
+// Setup and the uninstaller (installer.nsi CloseSlopAMP) ask a running SlopAMP to close every half second, whichever of
+// its windows they find first, and end it by force after 10 s. The user already said OK there: from the 4th request in
+// 6 s, the first one while another program was in front, SlopAMP closes without asking.
+function outsideClose() {
+  const now = Date.now();
+  extCloses = extCloses.filter(t => now - t < 6000);
+  if (extCloses.length || !BrowserWindow.getFocusedWindow()) extCloses.push(now);
+  if (extCloses.length < 4) return false;
+  if (!closeOk) log('asked to close again and again (Setup?); closing without asking');
+  closeOk = true;
+  return true;
+}
+
 // macOS: the menu bar. Short on purpose (SlopAMP's own buttons and right-click menus do the work), but the Edit menu
 // has to be there: on macOS Cut / Copy / Paste / Select All in a text box only work through it. Quit goes the same
-// way as the tray's Quit, so "Ask before closing while something downloads" still asks.
+// way as the tray's Quit, so SlopAMP still asks first (closeAsk).
 function macMenu() {
   const toPage = (ch) => () => { fromTray(); if (win && !win.isDestroyed()) { if (win.isMinimized()) win.restore(); win.show(); win.webContents.send(ch); } };
   return Menu.buildFromTemplate([
@@ -934,16 +967,40 @@ function registerIpc() {
   });
   // Quick Save All: every tab to Playlists\\<tab name>.m3u8 (same-named tabs get " (2)", " (3)"...). 2.9.2: empty tabs too,
   // so emptying a tab and saving empties its file.
-  ipcMain.handle('playlist:quicksave-all', (_e, tabs) => {
-    const out = []; const used = new Set();
-    for (const t of Array.isArray(tabs) ? tabs : []) {
-      if (!t || !Array.isArray(t.items)) continue;
+  const saveAllPlan = (tabs) => {       // [{ t, file }]: the file each tab goes to
+    const used = new Set(), dir = playlistsDir();
+    return (Array.isArray(tabs) ? tabs : []).filter(t => t && Array.isArray(t.items)).map((t) => {
       const base = safeFileName(t.name); let name = base, n = 2;
       while (used.has(name.toLowerCase())) name = `${base} (${n++})`;
       used.add(name.toLowerCase());
-      const file = path.join(playlistsDir(), `${name}.m3u8`);
+      return { t, file: path.join(dir, `${name}.m3u8`) };
+    });
+  };
+  ipcMain.handle('playlist:quicksave-all', (_e, tabs) => {
+    const out = [];
+    for (const { t, file } of saveAllPlan(tabs)) {
       try { fs.writeFileSync(file + '.tmp', buildM3U(t.items), 'utf8'); fs.renameSync(file + '.tmp', file); out.push({ name: path.basename(file), ok: true, empty: !t.items.length }); }
       catch (e) { log('quick save all failed', e); out.push({ name: path.basename(file), ok: false, error: saveError(e, file) }); }
+    }
+    return out;
+  });
+  // 4.1.1: which tabs SAVE ALL would write something new for: [{ name, items, state: 'new' | 'changed' | 'emptied' }].
+  // Same items in the same order = saved (titles and lengths get filled in by themselves, so only a name you gave,
+  // `named`, counts). A tab saved somewhere else with SAVE (src) and unchanged since is saved too. Reads only.
+  ipcMain.handle('playlist:unsaved', (_e, tabs) => {
+    const key = (l) => (/^https?:/i.test(l) ? l : lowPath(path.resolve(l)));
+    const flat = (s) => String(s || '').replace(/[\r\n]+/g, ' ').trim();
+    const out = [];
+    for (const { t, file } of saveAllPlan(tabs)) {
+      const want = t.items.map(i => ({ loc: i.type === 'file' ? i.path : i.url, title: i.title, named: i.named })).filter(i => i.loc);
+      const saved = (f) => {
+        if (!fs.existsSync(f)) return false;
+        const got = parsePlaylistFile(f);
+        return got.length === want.length && got.every((g, k) => key(g.loc) === key(want[k].loc) && (!want[k].named || g.title === flat(want[k].title)));
+      };
+      const there = fs.existsSync(file);
+      if (saved(file) || (!there && !want.length) || (typeof t.src === 'string' && t.src && saved(t.src))) continue;
+      out.push({ name: String(t.name || ''), items: want.length, state: !there ? 'new' : want.length ? 'changed' : 'emptied' });
     }
     return out;
   });
@@ -1337,8 +1394,16 @@ function registerIpc() {
     if (tray) tray.setContextMenu(trayMenu());
   });
   ipcMain.on('sys:title', (_e, t) => { trayTitle = String(t || '').replace(/[\r\n]+/g, ' ').slice(0, 120); if (tray) { tray.setToolTip(trayTip()); tray.setContextMenu(trayMenu()); } });
-  ipcMain.on('win:close', () => win && win.close());
-  ipcMain.on('win:close-force', () => { closeOk = true; if (win) win.close(); });   // 2.9.2: after "Close anyway"
+  ipcMain.on('win:close', () => { if (win && !closeAsk()) win.close(); });
+  ipcMain.on('win:close-force', () => closeNow());      // 2.9.2: after "Close anyway" (4.1.1: or nothing to ask)
+  ipcMain.on('win:close-ack', () => clearTimeout(closeAckT));      // 4.1.1: the player is there and decides
+  ipcMain.on('win:close-show', () => {       // 4.1.1: it's about to ask: SlopAMP comes out of the tray / the taskbar
+    if (!win || win.isDestroyed()) return;
+    if (inTray) fromTray();
+    if (win.isMinimized()) win.restore();
+    wm.dialogFront();
+  });
+  ipcMain.on('win:close-cancel', () => { if (updater) updater.cancelInstall(); });     // 4.1.1: staying: an update's restart is off too
   ipcMain.handle('win:fullscreen', (_e, on) => wm.setFullscreen(on));
   // 3.2.0: the Add link dialog's Paste button and right-click menu (plain text; SlopAMP's own pages only)
   let dndLogged = false;
@@ -1525,7 +1590,15 @@ app.whenReady().then(async () => {
   // macOS, a checkout: the Dock would show Electron's icon (the .app has its own, build/build-mac.sh)
   if (MAC && !app.isPackaged && app.dock) { try { app.dock.setIcon(path.join(__dirname, 'renderer', 'icon.png')); } catch (_) {} }
   createWindow();
+  wm.onOutsideClose = () => { if (outsideClose()) closeNow(); };
   updater.start();
+  // 4.1.1: shutting down or logging out: close without asking (macOS and Linux tell the app, Windows its windows)
+  if (process.platform === 'win32') for (const ev of ['query-session-end', 'session-end']) win.on(ev, () => { sysQuitAt = Date.now(); });
+  else {
+    powerMonitor.on('shutdown', () => { sysQuitAt = Date.now(); });
+    // a kill signal (a Linux log out sends one) too. Set here, not earlier: Electron puts its own handlers in while it starts
+    for (const sig of ['SIGTERM', 'SIGINT', 'SIGHUP']) process.on(sig, () => { sysQuitAt = Date.now(); app.quit(); });
+  }
   if (sysCfg().mediaKeys) registerMediaKeys();
 });
 
@@ -1663,7 +1736,10 @@ if (MAC) {
   app.on('activate', () => { if (inTray) fromTray(); });
   app.on('did-become-active', () => { try { if (wm && wm.started && !inTray) wm.macRaise(); } catch (e) { log('raise failed', e); } });
 }
-app.on('before-quit', () => {
+app.on('before-quit', (e) => {
+  // 4.1.1: a quit from the system (macOS: the Dock's Quit) comes here first, before any window closes: ask before
+  // anything below stops. (Until 4.1.0 the question got lost and SlopAMP sat there, without its server, until the 8 s ran out.)
+  if (closeAsk()) { e.preventDefault(); return; }
   log('quitting');
   // Quitting must end every SlopAMP process, even if something below hangs.
   setTimeout(() => { log('quit took over 8 s; exiting'); app.exit(0); }, 8000);
