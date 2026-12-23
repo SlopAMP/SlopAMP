@@ -1,6 +1,6 @@
 # Changelog
 
-## 4.1.1 — not released yet
+## 4.1.1 — released Dec 22, 2026
 
 A tidier Skins Manager, and SlopAMP asks about unsaved playlists before it closes. Windows, Linux and macOS.
 
